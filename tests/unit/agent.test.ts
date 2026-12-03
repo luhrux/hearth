@@ -36,11 +36,17 @@ describe('agent loop', () => {
   });
 
   it('insists on verification when changed code was never run', async () => {
-    await start([call('write_file', { path: 'a.js', content: '1' }), { content: 'All done and tested!' }, call('run_command', { command: 'node a.js' }), { content: 'Verified now.' }]);
+    await start([call('write_file', { path: 'a.js', content: '1' }), { content: 'All done and tested!' }, call('run_command', { command: 'node a.js' }), { content: 'Ran it.' }, { content: 'Verified now.' }]);
     await s.say('go');
     expect(s.fake.requests[2].messages.at(-1).content).toContain('have not run anything since'); expect(s.last().content).toBe('Verified now.');
     // Internal reminders are not shown to the user.
     expect((await s.engine.api.openConversation(s.id)).messages.filter((m) => m.role === 'user')).toHaveLength(1);
+  });
+
+  it('compares a new program with the request once before finishing', async () => {
+    await start([call('write_file', { path: 'a.mjs', content: "console.log('x')" }), call('run_command', { command: 'node a.mjs' }), { content: 'Done.' }, { content: 'Checked.' }]);
+    await s.say('print exactly y');
+    expect(s.fake.requests).toHaveLength(4); expect(s.fake.requests[3].messages.at(-1).content).toContain('print exactly y'); expect(s.last().content).toBe('Checked.');
   });
 
   it('reminds the model of unfinished plan steps', async () => {

@@ -43,6 +43,7 @@ The loop also makes up for typical faults of small models:
 
 - Wrong argument types are repaired, and tool calls printed as text are recognized.
 - When code was changed but nothing was run afterwards, the model is told once to check its work.
+- When a new program was written, the model gets the request once more and compares it with the result.
 - When plan steps are still open, the model is told to finish them.
 - The same call with the same result gets a warning after three times and pauses the task after six.
 - A cut-off or empty answer is continued.

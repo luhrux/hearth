@@ -14,7 +14,8 @@
     "test": "vitest run",
     "build": "npm run typecheck && electron-vite build",
     "dist": "npm run build && electron-builder --win nsis --publish never",
-    "live": "vitest run --config vitest.live.config.ts",
+    "live": "vitest run --config vitest.live.config.ts agent",
+    "test:installed": "vitest run --config vitest.live.config.ts installed",
     "test:app": "vitest run --config vitest.app.config.ts"
   },
   "dependencies": {

@@ -9,6 +9,7 @@ Requirements: Windows 10 22H2 or Windows 11 and Node.js 22 or newer. `scripts\in
 | `npm test` | Tests the engine, with a scripted model. Takes under a minute. |
 | `npm run test:app` | Drives the real window with a scripted model and saves screenshots in `logs/shots`. Run `npm run build` first. |
 | `npm run live` | Gives real tasks to the real model and checks the resulting files. Takes many minutes. The report is in `logs/live.log`. |
+| `npm run test:installed` | Starts the installed app with an empty profile and lets the real model build a project through the window |
 | `npm run dist` | Builds the Windows installer in `release` |
 
 To test the installed app instead of the build, set `HEARTH_EXE` to the path of `Hearth.exe` before `npm run test:app`. The tests set `HEARTH_DATA_DIR`, so they never touch real conversations.

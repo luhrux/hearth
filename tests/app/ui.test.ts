@@ -15,6 +15,7 @@ const replies: Reply[] = [
   call('run_command', { command: 'Remove-Item -Recurse old-files' }),
   call('ask_user', { questions: [{ question: 'Which language should the greeting use?', options: ['English', 'German', 'Both'] }] }),
   call('update_plan', { steps: [{ title: 'Create the script', status: 'done' }, { title: 'Run it and check the output', status: 'done' }] }),
+  { content: 'All steps are done.' },
   { content: 'The tool is ready in `greet/greet.mjs`.\n\n```js\nconst name = "Ann";\nconsole.log(name);\n```\n\n| Check | Result |\n| --- | --- |\n| Run with a name | Works |\n\nStart it with `node greet/greet.mjs Ann`.' },
   { content: 'Second answer.' },
 ];

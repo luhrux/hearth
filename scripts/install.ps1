@@ -82,6 +82,8 @@ if (Test-Path (Join-Path $Root 'package.json')) {
   Push-Location $Root
   try {
     if (Test-Path 'package-lock.json') { Invoke-Native 'npm.cmd' @('ci', '--no-fund', '--no-audit') } else { Invoke-Native 'npm.cmd' @('install', '--no-fund', '--no-audit') }
+    # Electron no longer downloads its program by itself.
+    Invoke-Native 'npx.cmd' @('install-electron')
     Write-Ok 'Packages installed'
     Write-Step 'Playwright browser'
     $env:PLAYWRIGHT_BROWSERS_PATH = $BrowsersDir

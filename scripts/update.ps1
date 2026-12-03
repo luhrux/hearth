@@ -16,6 +16,7 @@ Copy-Item 'package-lock.json' $backup
 try {
   Write-Step 'Updating packages'
   Invoke-Native 'npm.cmd' @('update', '--no-fund', '--no-audit')
+  Invoke-Native 'npx.cmd' @('install-electron')
   $env:PLAYWRIGHT_BROWSERS_PATH = $BrowsersDir
   Invoke-Native 'npx.cmd' @('playwright', 'install', 'chromium')
   Write-Step 'Testing'
@@ -25,6 +26,7 @@ try {
   Write-Bad "$($_.Exception.Message). Restoring the earlier packages."
   Copy-Item $backup 'package-lock.json' -Force
   & npm.cmd ci --no-fund --no-audit
+  & npx.cmd install-electron
   throw 'The update was undone. The installed app was not changed.'
 } finally { Pop-Location }
 

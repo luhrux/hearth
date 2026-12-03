@@ -54,7 +54,7 @@ export class Agent {
     const { db, emit, settings } = this.d.services; const { client, context } = this.d;
     this.closeOpenCalls(id);
     const started = Date.now(); const waitedBefore = this.d.waited(id); const state = this.d.state(id);
-    const nudges = { plan: 0, verify: 0, empty: 0, cut: 0 }; const repeats = new Map<string, { n: number; result: string }>(); let failures = 0;
+    const nudges = { plan: 0, verify: 0, empty: 0, cut: 0, review: 0 }; let wroteProgram = false; const repeats = new Map<string, { n: number; result: string }>(); let failures = 0;
 
     for (let step = 0; ; step++) {
       const s = settings(); const c = db.conversation(id); const model = c.model ?? s.model;
@@ -93,6 +93,11 @@ export class Agent {
           const open = db.conversation(id).plan.filter((p) => p.status === 'pending' || p.status === 'in_progress');
           if (state.unverified.size && nudges.verify++ < 1) { this.nudge(id, `You changed ${[...state.unverified].slice(0, 5).join(', ')} but have not run anything since. Run the program, a test or a build now to check it. If that is impossible, say clearly in your final answer that it was not tested.`); continue; }
           if (open.length && step > 0 && !/\?\s*$/.test(r.content.trim()) && nudges.plan++ < 2) { this.nudge(id, `Your plan still has open steps: ${open.map((p) => p.title).join('; ')}. Do them now. If they are already done or not needed, update the plan and then give your final answer.`); continue; }
+          // Running a program only proves that it runs. A second look at the request finds details that were missed.
+          if (wroteProgram && !/\?\s*$/.test(r.content.trim()) && nudges.review++ < 1) {
+            const request = db.messages(id).filter((m) => m.role === 'user' && !m.meta.hidden).at(-1)?.content ?? '';
+            this.nudge(id, `Before you finish, compare your work with the request once more:\n<request>\n${clip(request, 4000)}\n</request>\nGo through it detail by detail: names, arguments, behavior and exact output format. Does the program really use its arguments and input, or is something fixed to your own example? If you are not sure, run it with different input. Fix what differs. Then give your complete final report again, without mentioning this check.`); continue;
+          }
         }
         return 'finished';
       }
@@ -114,6 +119,7 @@ export class Agent {
           if (signal.aborted || e instanceof Cancelled) { db.log({ conversationId: id, tool: call.name, detail: title, decision: 'stopped', ok: false, ms: Date.now() - t0 }); throw new Cancelled(); }
           res = { ok: false, content: `Error: ${(e as Error).message}` };
         }
+        if (res.ok && call.name === 'write_file' && /\.(m?[jt]sx?|cjs|py|ps1|cs|rs|go|java|cpp|c|php|rb|lua)$/i.test(String(fixed.args.path ?? ''))) wroteProgram = true;
         const ms = Date.now() - t0; const sig = `${call.name} ${JSON.stringify(call.args)}`; const prev = repeats.get(sig);
         const plain = res.content.replace(/\d+(\.\d+)?s\b/g, '');
         const n = prev && prev.result === plain ? prev.n + 1 : 1; repeats.set(sig, { n, result: plain });

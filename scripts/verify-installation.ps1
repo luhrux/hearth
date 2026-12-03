@@ -53,5 +53,5 @@ Write-Step 'Application'
 Check 'Hearth' { $x = Get-HearthExe; if ($x) { "$((Get-Item $x).VersionInfo.ProductVersion) at $x" } }
 Check 'Desktop shortcut' { $l = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Hearth.lnk'; if (Test-Path $l) { $l } }
 
-if ($Failed) { Write-Host "`n$Failed checks failed. Run scripts\install.ps1 to repair the installation." -ForegroundColor Red } else { Write-Host "`nEverything works." -ForegroundColor Green }
+if ($Failed) { Write-Host "`nFailed checks: $Failed. Run scripts\install.ps1 to repair the installation." -ForegroundColor Red } else { Write-Host "`nEverything works." -ForegroundColor Green }
 exit $Failed
