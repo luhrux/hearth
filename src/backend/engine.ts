@@ -49,7 +49,7 @@ export class Engine {
     this.mcp = new McpManager(this.db, emit);
     this.context = new ContextManager(this.db);
     this.services = {
-      db: this.db, broker: new Broker(emit), memory: new MemoryStore(this.db), browser: new BrowserService(get), processes: new ProcessManager(emit),
+      db: this.db, broker: new Broker(emit), memory: new MemoryStore(this.db), browser: new BrowserService(get), processes: new ProcessManager(emit, () => this.pythonPath()),
       history: new FileHistory(this.db, path.join(o.dataDir, 'backups'), emit, o.trash), settings: get, emit, dataDir: o.dataDir, trash: o.trash,
     };
     this.agent = new Agent({
@@ -71,6 +71,12 @@ export class Engine {
   private waited(id: string) { const w = this.waits.get(id); return w ? w.total + (w.open.size ? Date.now() - w.since : 0) : 0; }
   private setStatus(id: string, status: Conversation['status']) { if (this.db.hasConversation(id)) this.emit({ type: 'conversation', conversation: this.db.updateConversation(id, { status }) }); }
   private python() { try { return String(JSON.parse(fs.readFileSync(path.join(this.o.dataDir, 'environment.json'), 'utf8')).pythonExe ?? ''); } catch { return ''; } }
+  /** Puts the Python found by the install script first, because Windows ships a fake python.exe that only opens the Store. */
+  private pythonPath(): Record<string, string> {
+    const exe = this.python(); if (!exe || !fs.existsSync(exe)) return {};
+    const key = Object.keys(process.env).find((k) => k.toLowerCase() === 'path') ?? 'Path'; const dir = path.dirname(exe);
+    return { [key]: [dir, path.join(dir, 'Scripts'), process.env[key]].filter(Boolean).join(';') };
+  }
   tools(): Tool[] { const s = this.settings.get(); return [...BUILT_IN.filter((t) => !t.hidden?.(s)), ...this.db.customTools().filter((t) => t.enabled).map(customTool), ...this.mcp.tools()]; }
 
   /** After a restart, files this conversation created are still known from the history, so they can be edited without reading them all again. */

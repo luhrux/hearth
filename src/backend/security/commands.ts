@@ -124,6 +124,24 @@ const INLINE_RISK = /\b(rmtree|rmSync|unlinkSync|unlink|rmdir|os\.remove|removed
 export interface CommandContext { workspace: string; roots: string[]; mode: PermissionMode; internet: boolean; created: Set<string>; downloads: Set<string> }
 
 const base = (n: string) => path.win32.basename(n).toLowerCase().replace(/\.(exe|cmd|bat|ps1)$/i, '');
+const DOCUMENT = /\.(html?|txt|md|pdf|png|jpe?g|gif|svg|webp|bmp|csv|json|xml|log|mp[34]|wav|ogg|docx|xlsx|pptx)$/i;
+const LAUNCH_PARAMS = ['filepath', 'path', 'literalpath', 'argumentlist', 'args', 'workingdirectory', 'windowstyle', 'verb', 'redirectstandardoutput', 'redirectstandarderror', 'redirectstandardinput', 'credential', 'environment', 'erroraction', 'ea'];
+/** What Start-Process and Invoke-Item really start, so it gets the same checks as a command typed directly. Null when that cannot be known. */
+export function launched(args: string[]): { name: string; args: string[] } | null {
+  const unquote = (s: string) => s.trim().replace(/^(["'])(.*)\1$/s, '$2'); let target = ''; const rest: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    const m = /^-([a-z]+)(?::(.*))?$/is.exec(args[i]);
+    if (!m) { if (!target) target = unquote(args[i]); else rest.push(args[i]); continue; }
+    const full = LAUNCH_PARAMS.find((p) => p.startsWith(m[1].toLowerCase())); if (!full) continue;
+    const value = m[2] || args[++i] || '';
+    if (/path$/.test(full)) target = unquote(value); else if (/^arg/.test(full)) rest.push(value);
+  }
+  if (!target || /[$(@{]/.test(target) || target.includes(',')) return null;
+  return { name: target, args: rest.join(' ').split(/[\s,]+/).map(unquote).filter(Boolean) };
+}
+// A full path to a developer tool is only trusted where Windows installs programs.
+const installed = (p: string) => [process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Programs')].some((d) => d && isInside(realPath(expand(p)), realPath(d)));
+
 const looksLikePath = (s: string) => /^(["']?)([a-z]:[\\/]|~([\\/]|$)|\\\\|\.\.([\\/]|$)|\$env:\w+|\$home|%\w+%)/i.test(s) || /[\\/]\.\.([\\/]|$)/.test(s);
 
 export function classifyCommand(raw: string, f: CommandFacts, ctx: CommandContext): Verdict {
@@ -133,7 +151,15 @@ export function classifyCommand(raw: string, f: CommandFacts, ctx: CommandContex
   let readOnly = f.redirects.every((r) => /^\$null$/i.test(r)) && !f.members.some((m) => !SAFE_TYPES.test(m) && RISKY_MEMBER.test(m));
 
   if (f.errors.length) add('ask', `PowerShell cannot fully read this command: ${f.errors[0]}`);
-  for (const c of f.commands) {
+  const commands = [...f.commands];
+  for (const c of commands) {
+    const plain = path.win32.basename(c.name).toLowerCase(); const starter = ALIASES[plain] ?? plain;
+    if (!c.dynamic && /^(start-process|invoke-item)$/.test(starter)) {
+      const t = launched(c.args);
+      if (!t) add('ask', 'It starts a program whose name is only known at run time.');
+      else if (/^[a-z][a-z0-9+.-]+:/i.test(t.name)) { if (!/^(https?:\/\/(localhost|127\.0\.0\.1)([:/]|$)|file:)/i.test(t.name)) add('ask', `It opens ${t.name} in another program.`); }
+      else if (t.name !== '.' && !DOCUMENT.test(t.name)) commands.push({ ...t, dynamic: false });
+    }
     if (c.dynamic) { add('ask', 'It runs a command whose name is only known at run time.'); readOnly = false; continue; }
     const isPath = /[\\/]/.test(c.name); const short = isPath ? base(c.name) : c.name.toLowerCase(); const bare = base(c.name);
     const name = isPath ? short : ALIASES[short] ?? short; const args = c.args.join(' '); const tool = DEV.has(bare) || READ_SUB[bare] ? bare : name;
@@ -159,7 +185,7 @@ export function classifyCommand(raw: string, f: CommandFacts, ctx: CommandContex
       continue;
     }
     if (/^(set-itemproperty|new-itemproperty|remove-itemproperty)$/.test(name) || (/^(new-item|copy-item|move-item|rename-item|set-item)$/.test(name) && has(/\bhk(lm|cu|cr|u)(:|\\)|registry::/i))) { add('danger', 'It changes the Windows registry or file attributes.'); continue; }
-    if (name === 'start-process' && has(/-verb\s+["']?runas/i)) { add('danger', 'It asks for administrator rights.'); continue; }
+    if (name === 'start-process' && has(/-v[a-z]*[:\s]\s*["']?runas/i)) { add('danger', 'It asks for administrator rights.'); continue; }
     if (name === 'robocopy' && has(/\/(mir|purge|move|mov)\b/i)) add('danger', 'This robocopy option deletes files.');
     if (name === 'icacls' || name === 'attrib') add('ask', `"${c.name}" changes file permissions or attributes.`);
     if (tool === 'git') {
@@ -178,7 +204,7 @@ export function classifyCommand(raw: string, f: CommandFacts, ctx: CommandContex
     }
     if (isPath || /\.(exe|bat|cmd|ps1|msi)$/i.test(c.name)) {
       if (ctx.downloads.has(path.win32.basename(c.name).toLowerCase())) add('danger', `It runs "${c.name}", which was downloaded during this conversation.`);
-      else if (!inRoots(c.name) && !DEV.has(bare)) add('ask', `It runs a program outside the workspace: ${c.name}`, `cmd:${c.name.toLowerCase()}`);
+      else if (!inRoots(c.name) && !(DEV.has(bare) && (!path.win32.isAbsolute(expand(c.name)) || installed(c.name)))) add('ask', `It runs a program outside the workspace: ${c.name}`, `cmd:${c.name.toLowerCase()}`);
       continue;
     }
     if (!READ.has(name) && !WRITE.has(name) && !DEV.has(tool) && !READ_SUB[tool]?.test(args)) add('ask', `"${c.name}" is not on the list of known developer tools.`, `cmd:${bare}`);
@@ -196,7 +222,9 @@ export function classifyCommand(raw: string, f: CommandFacts, ctx: CommandContex
     } else if (RISKY_MEMBER.test(m)) add('ask', `It calls ${m}() on an object, which can change files, programs or the network.`);
   }
 
-  const mentioned = [...f.strings, ...f.redirects, ...f.commands.flatMap((c) => c.args)].map((s) => s.replace(/^["']|["']$/g, '')).filter((s) => s.length < 400);
+  // The programs themselves were judged above.
+  const programs = new Set(commands.filter((c) => DEV.has(base(c.name)) && installed(c.name)).map((c) => c.name));
+  const mentioned = [...f.strings.filter((s) => !programs.has(s)), ...f.redirects, ...f.commands.flatMap((c) => c.args)].map((s) => s.replace(/^["']|["']$/g, '')).filter((s) => s.length < 400);
   for (const s of mentioned) {
     if (/^https?:/i.test(s)) continue;
     if (isSensitive(expand(s)) || isSensitive(`\\${s}`)) add('danger', `It touches a file that usually holds credentials: ${s}`);
