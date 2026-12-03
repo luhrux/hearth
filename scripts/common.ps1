@@ -86,14 +86,14 @@ function Stop-HearthOllama($p) {
   if ($p -and -not $p.HasExited) { & taskkill.exe /PID $p.Id /T /F | Out-Null }
 }
 
-$script:DefaultModel = 'qwen3.5:9b'
+$script:DefaultModel = 'qwen3.6:35b-a3b-coding'
 
 # Where the app was installed, read from its own uninstall entry.
 function Get-HearthExe {
   $keys = Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' -ErrorAction SilentlyContinue | Get-ItemProperty -ErrorAction SilentlyContinue | Where-Object { $_.PSObject.Properties['DisplayName'] -and $_.DisplayName -like "Hearth*" }
   foreach ($k in $keys) {
     $u = "$($k.UninstallString)"
-    if ($u -match '^"?(.+?)\Uninstall Hearth\.exe') { $x = Join-Path $Matches[1] 'Hearth.exe'; if (Test-Path $x) { return $x } }
+    if ($u -match '^"?(.+?)\\Uninstall Hearth\.exe') { $x = Join-Path $Matches[1] 'Hearth.exe'; if (Test-Path $x) { return $x } }
   }
   return $null
 }

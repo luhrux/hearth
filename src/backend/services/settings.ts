@@ -4,7 +4,7 @@ import path from 'node:path';
 import type { Settings } from '@shared/types';
 import type { Database } from '../database/db';
 
-export const DEFAULT_MODEL = 'qwen3.5:9b';
+export const DEFAULT_MODEL = 'qwen3.6:35b-a3b-coding';
 export const defaults = (dataDir: string): Settings => ({
   setupDone: false, model: DEFAULT_MODEL, numCtx: 32768, temperature: 0.6, topP: 0.95, maxOutput: 8192, thinking: true,
   contextBudget: 0.85, maxSteps: 80, maxMinutes: 60, commandTimeoutSec: 180, mode: 'auto', internet: true, browserVisible: false,
