@@ -85,3 +85,31 @@ function Start-HearthOllama {
 function Stop-HearthOllama($p) {
   if ($p -and -not $p.HasExited) { & taskkill.exe /PID $p.Id /T /F | Out-Null }
 }
+
+$script:DefaultModel = 'qwen3.5:9b'
+
+# Where the app was installed, read from its own uninstall entry.
+function Get-HearthExe {
+  $keys = Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' -ErrorAction SilentlyContinue | Get-ItemProperty -ErrorAction SilentlyContinue | Where-Object { $_.PSObject.Properties['DisplayName'] -and $_.DisplayName -like "Hearth*" }
+  foreach ($k in $keys) {
+    $u = "$($k.UninstallString)"
+    if ($u -match '^"?(.+?)\Uninstall Hearth\.exe') { $x = Join-Path $Matches[1] 'Hearth.exe'; if (Test-Path $x) { return $x } }
+  }
+  return $null
+}
+
+# Loads the model and checks an answer, a tool call, the GPU share and the context length.
+function Test-HearthModel([string]$Model, [int]$Context = 32768) {
+  $opt = @{ num_ctx = $Context; num_predict = 1500; temperature = 0.2 }
+  $ask = { param($b) Invoke-RestMethod "$OllamaUrl/api/chat" -Method Post -ContentType 'application/json' -TimeoutSec 600 -Body ($b | ConvertTo-Json -Depth 12) }
+  $a = & $ask @{ model = $Model; stream = $false; think = $false; options = $opt; messages = @(@{ role = 'user'; content = 'Write a JavaScript function that reverses a string. Code only.' }) }
+  $tool = @{ type = 'function'; function = @{ name = 'read_file'; description = 'Read a file'; parameters = @{ type = 'object'; required = @('path'); properties = @{ path = @{ type = 'string' } } } } }
+  $b = & $ask @{ model = $Model; stream = $false; think = $false; options = $opt; tools = @($tool); messages = @(@{ role = 'user'; content = 'What does the file notes/todo.txt say?' }) }
+  $l = (Invoke-RestMethod "$OllamaUrl/api/ps").models | Where-Object { $_.name -eq $Model } | Select-Object -First 1
+  $call = @($b.message.tool_calls)[0]
+  return [pscustomobject]@{
+    Answer = ("$($a.message.content)" -match 'function|=>'); Speed = [math]::Round($a.eval_count / $a.eval_duration * 1e9, 1)
+    Tools = ($call -and $call.function.name -eq 'read_file' -and "$($call.function.arguments.path)" -match 'todo\.txt')
+    Gpu = $(if ($l) { [math]::Round(100 * $l.size_vram / $l.size) } else { 0 }); Context = $(if ($l) { $l.context_length } else { 0 })
+  }
+}

@@ -14,7 +14,8 @@
     "test": "vitest run",
     "build": "npm run typecheck && electron-vite build",
     "dist": "npm run build && electron-builder --win nsis --publish never",
-    "live": "vitest run --config vitest.live.config.ts"
+    "live": "vitest run --config vitest.live.config.ts",
+    "test:app": "vitest run --config vitest.app.config.ts"
   },
   "dependencies": {
     "playwright-core": "^1.65.2"
@@ -44,5 +45,46 @@
     "vitest": "^5.1.2",
     "zod": "^4.6.7",
     "zustand": "^5.1.0"
+  },
+  "build": {
+    "appId": "com.luhrux.hearth",
+    "productName": "Hearth",
+    "directories": {
+      "output": "release",
+      "buildResources": "build-resources"
+    },
+    "files": [
+      "out/**",
+      "package.json",
+      "!node_modules/playwright-core/lib/vite/**"
+    ],
+    "asarUnpack": [
+      "node_modules/playwright-core/**"
+    ],
+    "electronLanguages": [
+      "en-US"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build-resources/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "shortcutName": "Hearth",
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "Hearth-Setup-${version}.${ext}"
+    }
   }
 }

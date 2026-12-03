@@ -1,0 +1,16 @@
+import type { Api } from '../../backend/engine';
+import type { Bridge } from '../../preload/index';
+
+declare global { interface Window { hearth: Bridge } }
+/** Typed access to the engine: every call travels over the one checked channel of the preload script. */
+export const api = new Proxy({}, { get: (_t, name: string) => (...args: unknown[]) => window.hearth.call(name, args) }) as Api;
+export const native = window.hearth;
+
+export const bytes = (n: number) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${Math.round(n / 1e6)} MB` : n >= 1e3 ? `${Math.round(n / 1e3)} KB` : `${n} B`);
+export const gib = (n: number) => `${(n / 1073741824).toFixed(1)} GB`;
+export const tokens = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 10000 ? `${Math.round(n / 1000)}k` : n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
+export const baseName = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p;
+export function ago(t: number) {
+  const m = Math.floor((Date.now() - t) / 60000);
+  return m < 1 ? 'now' : m < 60 ? `${m} min` : m < 1440 ? `${Math.floor(m / 60)} h` : m < 10080 ? `${Math.floor(m / 1440)} d` : new Date(t).toLocaleDateString();
+}
