@@ -25,7 +25,8 @@ What is missing, limited or untested. Everything else described in the [user gui
 
 ## Not tested
 
-- `scripts\update.ps1` and `scripts\uninstall.ps1` were only checked for errors in their syntax.
+- The options of `scripts\uninstall.ps1` that also delete models, the runtime or your data
+- What `scripts\update.ps1` does when a test fails, and updating Ollama or the model with it
 - Installing on another computer, on Windows 10, or without an NVIDIA card
 - Installing Ollama from inside the app. The install script has been used instead.
 - Very long conversations with the real model. Shortening old messages is tested with a scripted model.
