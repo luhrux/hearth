@@ -1,0 +1,15 @@
+node_modules/
+out/
+release/
+runtime/
+models/
+workspace/*
+!workspace/.gitkeep
+logs/*
+!logs/.gitkeep
+test-results/
+*.log
+*.db
+*.db-shm
+*.db-wal
+.env*
