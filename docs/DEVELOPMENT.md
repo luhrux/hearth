@@ -42,7 +42,7 @@ Tested with `qwen3.6:35b-a3b-coding` on 3 December 2026.
 
 | Test | Result |
 | --- | --- |
-| `npm run live`, 7 tasks | All passed in the last complete run, before the review step below was added |
+| `npm run live`, 7 tasks | All passed, before and after the review step below was added |
 | `npm run test:installed`, before the review step | The project was right in 1 of 3 runs. In the others the program ignored the file name it was given. |
 | `npm run test:installed`, with the review step | The project was right in 3 of 3 runs, in 135 to 326 seconds for the whole test |
 
