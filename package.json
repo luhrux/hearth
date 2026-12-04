@@ -1,7 +1,7 @@
 {
   "name": "hearth",
   "productName": "Hearth",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A private AI assistant that runs on your own computer and does real work",
   "author": "Luhrux",
   "license": "MIT",
@@ -13,10 +13,11 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "build": "npm run typecheck && electron-vite build",
-    "dist": "npm run build && electron-builder --win nsis --publish never",
+    "dist": "npm run build && electron-builder --win --publish never",
     "live": "vitest run --config vitest.live.config.ts agent",
     "test:installed": "vitest run --config vitest.live.config.ts installed",
-    "test:app": "vitest run --config vitest.app.config.ts"
+    "test:app": "vitest run --config vitest.app.config.ts",
+    "notices": "node scripts/notices.mjs"
   },
   "dependencies": {
     "playwright-core": "^1.65.2"
@@ -77,9 +78,16 @@
           "arch": [
             "x64"
           ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "x64"
+          ]
         }
       ],
-      "icon": "build-resources/icon.ico"
+      "icon": "build-resources/icon.ico",
+      "artifactName": "Hearth-${version}-portable-${arch}.${ext}"
     },
     "nsis": {
       "oneClick": false,
@@ -91,6 +99,24 @@
       "shortcutName": "Hearth",
       "deleteAppDataOnUninstall": false,
       "artifactName": "Hearth-Setup-${version}.${ext}"
-    }
-  }
+    },
+    "extraFiles": [
+      {
+        "from": "LICENSE",
+        "to": "LICENSE.txt"
+      },
+      "THIRD_PARTY_NOTICES.txt"
+    ]
+  },
+  "engines": {
+    "node": ">=22.12"
+  },
+  "keywords": [
+    "local-ai",
+    "ollama",
+    "assistant",
+    "agent",
+    "electron",
+    "windows"
+  ]
 }

@@ -6,18 +6,22 @@ Hearth is an Electron app. All work happens in an engine that knows nothing abou
 src/renderer   Interface (React). Has no access to files or programs.
       |        one checked channel: api(name, args), and a stream of events back
 src/preload    Exposes that channel to the interface
-src/main       Window, dialogs, notifications, start and shutdown
+src/main       Window, dialogs, notifications, start and shutdown.
+               host.ts gives the engine what only Electron can do: PDF, smaller pictures, encryption
 src/backend    The engine
    engine.ts        Connects the parts. Its `api` object is everything the interface can do
    agent/           The agent loop and the fixed instructions
    context/         Decides what the model sees
    tools/           Files, commands, browser, web, documents, plan, questions, memory
    security/        Command checks, path checks, credential removal, approvals
-   models/          Ollama client, server process and model list
+   models/          Model servers, catalog, recommendations, benchmarks
+   platform/        Hardware detection for each operating system
+   documents/       Reading and writing Word, Excel, PowerPoint and PDF
    mcp/             MCP servers
    memory/          Long-term memory
    database/        SQLite storage
-   services/        Settings, hardware status, text shortening
+   services/        Settings, appearance, project index, pictures and speech,
+                    export and import, hardware status, text shortening
 src/shared     Types used on both sides
 ```
 
@@ -29,6 +33,7 @@ src/shared     Types used on both sides
 | A private copy of Ollama on `127.0.0.1:11500` | It does not collide with another Ollama, ignores global `OLLAMA_*` variables, needs no administrator rights, has no tray program and cannot be reached from the network. |
 | Windows PowerShell 5.1 for commands | It is on every Windows PC. `&&` is translated, because models use it all the time. |
 | Playwright with its own Chromium, or Edge when that is missing | The assistant's browser never shares logins with the user's browser. |
+| Word and Excel files through own code and `fflate` | Only a small part of the formats is needed, and changing single places keeps everything else in the file |
 | One model request at a time | A second one would not fit in graphics memory. Other conversations wait in Ollama's queue. |
 
 ## The agent loop
@@ -68,8 +73,31 @@ Token counts are estimated from the text length and corrected with the real numb
 
 Memories are short sentences in SQLite with a category and, if needed, a project. With each message go at most five preferences, six memories that match the words used, and the three newest decisions or progress notes of the project, up to 1,600 characters in total. The model can search for more with the `recall` tool.
 
+## Hardware and recommendations
+
+`platform/` has one adapter for each operating system. An adapter turns the output of system programs into one common description and gets everything it reads through an `Io` object, so the tests can feed it recorded output of computers nobody here owns. `index.ts` adds what the running Ollama says about the cards it really uses, the corrections of the user, and the memory that stays free for other programs.
+
+`models/recommend.ts` combines that with `catalog.json`, the installed models and the benchmark results. It is one function without side effects. [How models are chosen](MODELS.md) explains the rules.
+
+Adapters for Linux and macOS exist and are tested with recorded output. The rest of the app, above all the commands and their checks, is made for Windows.
+
+## Model servers
+
+`models/backend.ts` describes what a model server has to offer. `ModelHub` sends each request to the server the model belongs to: Ollama, or a second local server with OpenAI addresses, whose models have names that start with `server:`.
+
+## Appearance
+
+A theme is data: colors, sizes and choices in `src/shared/appearance.ts`. `look.ts` turns it into CSS variables, and `styles.css` uses only those. Everything read from a file or the database goes through the `clean` functions, which replace what is missing or wrong, so a broken theme cannot break the app. The configuration has a version number.
+
+## Project index
+
+`services/projectindex.ts` keeps the positions of words in the files of a project, not their text, so the assistant finds places by meaning of names without reading everything. It is a cache in its own file and can be deleted at any time.
+
 ## Adding things
 
 - **A tool:** add an object of type `Tool` to a file in `tools/` and to `BUILT_IN` in `engine.ts`. Use `access()` for paths and `authorize()` for commands, so the security rules apply.
 - **A database change:** append a migration in `database/db.ts`. Never edit an old one.
-- **Image generation, speech or similar:** add a service with its own process, as in `models/runtime.ts`, and tools that use it. Unload the language model first, because graphics memory is shared. None of these are built yet.
+- **A model server:** implement `ModelBackend` and add it to `ModelHub`.
+- **An operating system or a kind of graphics card:** add or extend an adapter in `platform/` and a recorded computer in `tests/unit/profiles.ts`. The bandwidth of cards is in `models/speed.ts`.
+- **A theme:** add it to `THEMES` in `src/shared/appearance.ts`. A test checks that its text is readable.
+- **A service such as speech:** see `services/media.ts` and the tools with `needs` in `tools/documents.ts`. A tool is only offered to the model when its service is set up.

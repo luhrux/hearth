@@ -1,6 +1,6 @@
 # Development
 
-Requirements: Windows 10 22H2 or Windows 11 and Node.js 22 or newer. `scripts\install.ps1` installs everything else.
+Requirements: Windows 10 22H2 or Windows 11 and Node.js 22.12 or newer. Run `npm ci`, then `npx install-electron`. A model and Ollama are only needed for the tests that say so. `scripts\install.ps1` installs them.
 
 | Command | What it does |
 | --- | --- |
@@ -10,7 +10,9 @@ Requirements: Windows 10 22H2 or Windows 11 and Node.js 22 or newer. `scripts\in
 | `npm run test:app` | Drives the real window with a scripted model and saves screenshots in `logs/shots`. Run `npm run build` first. |
 | `npm run live` | Gives real tasks to the real model and checks the resulting files. Takes many minutes. The report is in `logs/live.log`. |
 | `npm run test:installed` | Starts the installed app with an empty profile and lets the real model build a project through the window |
-| `npm run dist` | Builds the Windows installer in `release` |
+| `npm run notices` | Collects the licenses of everything that is shipped. Run it after changing packages. |
+| `npm run dist` | Builds the installer and the portable version in `release` |
+| `node scripts/update-catalog.mjs` | Reads the facts about the models again from the official registry. See [How models are chosen](MODELS.md#updating-the-catalog). |
 
 To test the installed app instead of the build, set `HEARTH_EXE` to the path of `Hearth.exe` before `npm run test:app`. The tests set `HEARTH_DATA_DIR`, so they never touch real conversations.
 
@@ -20,7 +22,7 @@ To test the installed app instead of the build, set `HEARTH_EXE` to the path of 
 node tests/bench/model-bench.mjs 32768 model-a model-b
 ```
 
-The first number is the context length. The private Ollama server must be running, which is the case while Hearth is open. A task only counts as passed when hidden checks succeed on the files the model wrote. Add a tested model to `src/backend/models/catalog.ts` to offer it in the app.
+The first number is the context length. The private Ollama server must be running, which is the case while Hearth is open. A task only counts as passed when hidden checks succeed on the files the model wrote. To offer a model in the app, add it to the list in `scripts/update-catalog.mjs`.
 
 ### Results so far
 
@@ -48,11 +50,32 @@ Tested with `qwen3.6:35b-a3b-coding` on 3 December 2026.
 
 In the review step the model gets the request again and compares it with the result. Three runs are few, so expect mistakes on other tasks.
 
+### Benchmarks of the app
+
+RTX 3060 12 GB, 32 GB DDR4-3200, context 32768, 4 December 2026. The numbers in the last columns are the percentage of passed checks.
+
+| Model | Tokens per second | Loading | On GPU | Context | Instructions | Reasoning | Programming | Tools |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `qwen3.6:35b-a3b-coding` | 44.7 | 18.4 s | 42% | 100 | 100 | 100 | 100 | 100 |
+| `qwen3.5:9b`, two runs | 46.8 and 46.9 | 4.7 s and 4.4 s | 100% | 100 | 100 | 75 | 67 | 100 |
+
+The estimates before the measurement were 34 to 55 tokens per second for the 35B model and 28 to 45 for the 9B model, so the second one was slightly too low.
+
+## Releasing
+
+1. Change the version in `package.json` and `src/backend/mcp/manager.ts`, and write `CHANGELOG.md`.
+2. Run `npm run notices`, `npm test`, `npm run test:app` and, with a model, `npm run live`.
+3. Run `npm run dist`. The installer and the portable version are in `release`.
+4. Create the release by hand and add both files. Nothing is published automatically.
+
+`npm audit --omit=dev` reports no known problems in what is shipped. `npm audit` still lists some in `electron-builder`, which only runs while packaging and only handles our own files. They disappear with its next version.
+
 ## Where things are
 
 | Path | Content |
 | --- | --- |
-| `%APPDATA%\Hearth\hearth.db` | Conversations, settings, memories and the activity log |
+| `%APPDATA%\Hearth\hearth.db` | Conversations, settings, memories, benchmark results and the activity log |
+| `HearthData` next to `Hearth.exe` | Used instead of `%APPDATA%\Hearth` when it exists |
 | `%APPDATA%\Hearth\environment.json` | Paths written by the install scripts. Settings changed in the app win over it. |
 | `%APPDATA%\Hearth\backups` | Undo copies |
 | `%APPDATA%\Hearth\logs\ollama.log` | Log of the AI server |

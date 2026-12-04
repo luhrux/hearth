@@ -15,13 +15,23 @@ A command that cannot be checked is not run.
 
 **Files.** The assistant works inside the workspace of the conversation and folders you add. Links and junctions are followed first, so a link cannot lead outside unnoticed. Windows and program folders are never changed. An existing file can only be replaced after it was read. Deleting through the file tool uses the recycle bin. A copy is kept before each change through the file tools, and you can undo it in the activity panel.
 
+**Documents.** Word, Excel and PowerPoint files are unpacked in memory with a size limit, and nothing in them is run. Formulas that could start programs or load addresses are refused. PDF files are made in a hidden window without scripts and without network.
+
 **Credentials.** Known formats of keys, tokens, private keys and passwords are removed from file contents, command output, web pages and logs before the model or the database sees them. Files that usually hold credentials need your approval every time. Programs started by the assistant do not receive environment variables with names such as `API_KEY` or `TOKEN`.
 
 **Network.** Models run on this computer, and cloud models are refused. The Ollama server only listens on `127.0.0.1`. Websites contacted by the tools are counted in the title bar. Web text is marked as untrusted for the model. Typing into or submitting a form on a website needs your approval once per site, and passwords are never typed.
 
-**MCP and custom tools.** Tools of an MCP server stay hidden from the model until you switch on each one, and then ask before first use in a conversation. Changing the program of a server removes its approvals. Values for custom tools are passed as data and are never inserted into the command.
+**MCP and custom tools.** Tools of an MCP server stay hidden from the model until you switch on each one, and then ask before first use in a conversation. Changing the program of a server removes its approvals. Values for custom tools are passed as data and are never inserted into the command. Environment variables of MCP servers are stored encrypted with your Windows account.
 
-**The app.** The interface runs in Electron's sandbox without access to Node.js, loads nothing from the internet and can only call the functions of the engine.
+**Other programs on this computer.** A second model server, a speech service and a picture service can only be addresses on this computer. Redirects to other places are not followed.
+
+**Downloads.** Ollama comes from its official release and is checked against the published checksum. Models come from the official Ollama registry, and Ollama checks each part. Nothing is downloaded without your choice.
+
+**The app.** The interface runs in Electron's sandbox without access to Node.js, loads nothing from the internet and can only call the functions of the engine. The camera is never available, and the microphone only after you have set up a speech service.
+
+**Themes and imports.** Custom CSS cannot load anything, is kept apart from dialogs and questions, and is switched off while a permission question is open. CSS from a shared file does nothing until you have looked at it and allowed it. Imported conversations are added as text. Nothing in them is carried out.
+
+**Telemetry.** There is none. Hardware details and benchmark results stay in your data folder.
 
 ## What it does not protect against
 
@@ -33,5 +43,6 @@ Read this before you let it work on important files.
 - **Credential removal knows common formats.** A password in an ordinary sentence is not recognized. What you type into the chat yourself is not changed.
 - **The website counter is incomplete.** It shows addresses used by tools and visible in commands, not connections made by programs.
 - **Switching off the internet** stops the web tools and direct downloads. It does not stop programs, including npm and pip.
-- **Local data is not encrypted.** Conversations, undo copies and MCP environment variables are ordinary files in `%APPDATA%\Hearth`.
+- **Local data is not encrypted.** Conversations, memories, undo copies and settings are ordinary files in `%APPDATA%\Hearth`. Only the variables of MCP servers are encrypted.
+- **Speech and picture programs** you connect get the recordings and descriptions you send them. Hearth does not know what they do with them.
 - **The installer is not signed**, so Windows may warn when it is started on another PC.

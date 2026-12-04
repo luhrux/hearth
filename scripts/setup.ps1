@@ -1,26 +1,28 @@
 <#
 .SYNOPSIS
-  Downloads and tests the AI model, builds Hearth, installs it for the current user and creates a desktop shortcut.
+  Tests the AI model, builds Hearth, installs it for the current user and creates a desktop shortcut.
   Run scripts\install.ps1 first. Safe to run again. Conversations and settings are kept.
 .PARAMETER Model
-  Ollama model to use as default.
+  Ollama model to download and use as default. Without it nothing is downloaded, and Hearth recommends a model for this computer when it starts.
 .PARAMETER SkipBuild
   Only prepare the model.
 #>
 param([string]$Model, [switch]$SkipBuild)
 . "$PSScriptRoot\common.ps1"
-if (-not $Model) { $e = Get-HearthEnv; $Model = if ($e -and $e.model) { $e.model } else { $script:DefaultModel } }
+$chosen = [bool]$Model; $e = Get-HearthEnv; if (-not $chosen -and $e) { $Model = $e.model }
 
-Write-Step "AI model $Model"
+Write-Step 'AI model'
 $server = Start-HearthOllama
 try {
   $have = @((Invoke-RestMethod "$OllamaUrl/api/tags").models | ForEach-Object { $_.name })
-  if ($have -notcontains $Model) {
+  if (-not $chosen -and (-not $Model -or $have -notcontains $Model)) { Write-Note 'No model is downloaded now. Hearth recommends one for this computer when you start it.'; $Model = '' }
+  if ($Model -and $have -notcontains $Model) {
     Write-Host '  Downloading. This can take a long time, and continues where it stopped when you run the script again.'
     $env:OLLAMA_HOST = "127.0.0.1:$OllamaPort"
     Invoke-Native $OllamaExe @('pull', $Model)
   }
-  Write-Ok 'Model downloaded'
+  if ($Model) { Write-Ok "$Model is downloaded" }
+  if ($Model) {
   $r = Test-HearthModel $Model
   if (-not $r.Answer) { throw 'The model does not answer.' }
   Write-Ok "Answers at $($r.Speed) tokens per second"
@@ -28,6 +30,7 @@ try {
   Write-Ok 'Calls tools correctly'
   Write-Ok "$($r.Gpu)% on the graphics card, $($r.Context) tokens of context"
   Set-HearthEnv @{ model = $Model }
+  }
 } finally { Stop-HearthOllama $server }
 if ($SkipBuild) { return }
 

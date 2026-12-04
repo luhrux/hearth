@@ -30,7 +30,7 @@ export class OpenAiClient implements ModelBackend {
   private async call(p: string, body?: object, signal?: AbortSignal): Promise<Response> {
     const base = this.settings().serverUrl.replace(/\/(v1)?\/?$/, ''); if (!base || !isLoopback(base)) throw new OllamaError('No local model server is set up.');
     let r: Response;
-    try { r = await fetch(`${base}${p}`, { method: body ? 'POST' : 'GET', body: body && JSON.stringify(body), headers: { 'content-type': 'application/json' }, signal }); } catch (e) { if (signal?.aborted) throw e; throw new OllamaError(`The model server at ${base} is not answering.`); }
+    try { r = await fetch(`${base}${p}`, { method: body ? 'POST' : 'GET', body: body && JSON.stringify(body), headers: { 'content-type': 'application/json' }, redirect: 'error', signal }); } catch (e) { if (signal?.aborted) throw e; throw new OllamaError(`The model server at ${base} is not answering.`); }
     if (!r.ok) { const t = await r.text(); let m = t; try { const j = JSON.parse(t); m = j.error?.message ?? j.error ?? t; } catch { /* plain text */ } throw new OllamaError(String(m) || `The model server answered ${r.status}.`, r.status); }
     return r;
   }

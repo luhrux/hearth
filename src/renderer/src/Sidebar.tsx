@@ -12,7 +12,7 @@ import { Dialog } from './ui';
 
 /** The text around a search hit, without Markdown signs and without half words. */
 const plain = (s: string) => s.replace(/[*`#]+/g, '');
-const start = (s: string) => { const t = plain(s); return t.length <= 30 ? t : `… ${t.slice(-30).replace(/^S*s/, '')}`; };
+const start = (s: string) => { const t = plain(s); return t.length <= 30 ? t : `… ${t.slice(-30).replace(/^\S*\s/, '')}`; };
 
 function Item({ c }: { c: Conversation }) {
   const active = useStore((s) => s.view === 'chat' && s.current?.id === c.id); const [editing, setEditing] = useState(false); const [removing, setRemoving] = useState(false);

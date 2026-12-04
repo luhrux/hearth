@@ -9,7 +9,9 @@ import { host } from './host';
 
 app.setName('Hearth');
 // Tests use their own folder, so they never touch the real conversations.
-app.setPath('userData', process.env.HEARTH_DATA_DIR || path.join(app.getPath('appData'), 'Hearth'));
+// A folder called "HearthData" next to the program makes it portable: everything is kept in there.
+const portable = path.join(path.dirname(app.getPath('exe')), 'HearthData');
+app.setPath('userData', process.env.HEARTH_DATA_DIR || (app.isPackaged && fs.existsSync(portable) ? portable : path.join(app.getPath('appData'), 'Hearth')));
 app.setAppUserModelId('com.luhrux.hearth');
 
 let win: BrowserWindow | null = null;

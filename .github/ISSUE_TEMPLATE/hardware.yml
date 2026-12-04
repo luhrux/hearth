@@ -1,0 +1,22 @@
+name: Wrong hardware or recommendation
+description: Hearth does not recognize your hardware, or its estimate is far off
+labels: [hardware]
+body:
+  - type: textarea
+    id: real
+    attributes:
+      label: What hardware do you have?
+      description: Processor, memory with its speed, and every graphics card with its memory.
+    validations:
+      required: true
+  - type: textarea
+    id: shown
+    attributes:
+      label: What does Hearth show?
+    validations:
+      required: true
+  - type: textarea
+    id: measured
+    attributes:
+      label: Estimated and measured speed
+      description: Run a benchmark on the Models page and write down both numbers with the name of the model.

@@ -2,9 +2,9 @@
 
 ## First start
 
-The setup has four steps: it checks your computer, lets you choose and test a model, asks which folder to work in, and asks for your name if you want to give it.
+The setup checks your computer, recommends a model, asks which folder to work in, and asks for your name if you want to give it. Nothing is downloaded before you agree, and the size is shown first.
 
-The first answer after a start takes longer, because the model has to be loaded into memory. After ten minutes without use it is unloaded again. You can change that under Settings, Models.
+The first answer after a start takes longer, because the model has to be loaded into memory. With a large model this can take half a minute. After ten minutes without use it is unloaded again. Settings, General can load the model when Hearth opens, and Settings, Answers changes how long it stays loaded.
 
 ## Giving it work
 
@@ -12,11 +12,18 @@ Describe the result you want, as you would to a colleague. Good requests say wha
 
 > Build a small web page in a folder called recipes that shows the recipes from recipes.csv, with a search box. Test it in the browser.
 
-Enter sends, Shift+Enter starts a new line. Attach files with the paperclip, by dropping them on the window or by pasting them. Text, code, PDF and image files can be read.
+Enter sends, Shift+Enter starts a new line. Attach files with the paperclip, by dropping them on the window or by pasting them.
 
-While it works, the panel on the right shows the plan, the files it changed, programs running in the background and how full its memory of the conversation is. The square button stops it at once.
+While it works, the panel on the right shows the plan, the files it changed, programs running in the background and how full its memory of the conversation is. You can pause and continue it, or stop it at once. If it needs an answer from you, a question appears in the conversation.
 
-If it needs an answer from you, a question appears in the conversation. If it pauses because a task takes very long, you can let it continue.
+### Conversations
+
+- **Edit** one of your messages and send it again. This replaces the later messages. Choose "Send in a branch" to keep them. **Answer again** repeats the last answer.
+- **Continue from here in a new conversation** copies everything up to a message. The original stays as it is.
+- The search field looks through titles and messages. Ctrl+F searches in the open conversation.
+- Conversations can be favorites, archived, saved as a document, or exported and imported under Settings, Data.
+
+Undoing or editing a message does not undo files. Use the arrow next to the file for that.
 
 ## What it may do
 
@@ -30,27 +37,76 @@ Choose this below the message box:
 
 In every mode it asks before deleting, installing software, using administrator rights, sending data or leaving the workspace. When it asks, you see the exact command and the reason.
 
+Single tools can be switched off or made to ask every time under Settings, Permissions, or for one project on its page.
+
 **Undo:** click the arrow next to a file in the right panel. This works for files the assistant wrote directly. It does not work for files changed by a program or command it ran.
-
-## Projects
-
-Add a project folder in the sidebar to let the assistant work in an existing folder. A project can have its own instructions, for example "run npm test after every change".
-
-## Memory
-
-The assistant can remember things such as your preferences and project decisions between conversations. Look at, change or delete everything it remembers under Settings, Memory. You can also switch memory off there. Memories stay on this computer.
 
 ## Models
 
-Under Settings, Models you can download, test, switch and delete models. Any model from [ollama.com/library](https://ollama.com/library) works if it can use tools. Press **Test** to find out.
+Open **Models** in the sidebar or press Ctrl+M.
 
-| | Qwen3.6 35B Coding | Qwen3.5 9B |
-| --- | --- | --- |
-| Download | 22.6 GB | 6.6 GB |
-| Memory while in use | All graphics memory and about 13 GB of normal memory | About 6 GB of graphics memory |
-| Choose it when | You want software built | You also play games or run other large programs |
+| Page | What it is for |
+| --- | --- |
+| For you | The best model for this computer, the best one for each purpose, and why |
+| Library | All known models with size, abilities and expected speed. Install, choose, test and delete them. |
+| Compare | Several models next to each other |
+| Benchmarks | Measures how fast and how reliable a model is here |
+| Your computer | What Hearth found, corrections by hand, and how models run |
 
-Close games before you use the larger model. If answers become very slow, choose a shorter context length.
+**Estimated or measured.** Speeds are estimates until you run a benchmark. The page always says which one you see. Measurements also make the estimates for other models better.
+
+**Benchmarks** keep the graphics card and the processor busy for several minutes, so Hearth asks before it starts one. The questions are easy on purpose. A model that fails them is not suited for that kind of work. Passing them does not prove that it can do everything.
+
+**Other models.** Any model from [ollama.com/library](https://ollama.com/library) can be installed by its name in the Library. Press Test to find out whether it can use tools. Without tools a model can chat, but not work on your files.
+
+**Another program for models.** If you already use LM Studio, llama.cpp or another local server with OpenAI addresses, enter its address under Your computer. Its models then appear next to the others. Servers on other computers are refused.
+
+Close games and video programs before you use a large model. If answers become very slow, choose a shorter context or a smaller model. More about the numbers is in [How models are chosen](MODELS.md).
+
+## Documents
+
+The assistant can read Word, Excel, PowerPoint, PDF, CSV, text and code files. It can create Word, Excel and PDF files, and change single places in Word and Excel files while everything else, such as formats and other sheets, stays as it is.
+
+Scanned pages without text cannot be read yet. Old `.doc` and `.xls` files have to be saved in the newer format first.
+
+## Pictures and speech
+
+Find these under Settings, Pictures and speech.
+
+| | What you need |
+| --- | --- |
+| Look at pictures, screenshots and websites | A model that can see. The Library marks them with Pictures. |
+| Read answers aloud | Nothing. The voices installed in Windows are used. |
+| Dictate, and write down recordings | A speech program on this computer, such as the server of [whisper.cpp](https://github.com/ggml-org/whisper.cpp) |
+| Create pictures | A picture program on this computer, such as Stable Diffusion WebUI Forge started with `--api` |
+
+Buttons and tools for the last two appear only after you entered an address. Hearth does not install these programs and refuses addresses on the internet.
+
+## Projects
+
+Add a folder under Projects in the sidebar to let the assistant work in it. On the page of a project you find its work so far, instructions such as "run npm test after every change", memories, the search index, and its own permissions and model. Its text and PDF documents are listed there too.
+
+Removing a project from Hearth never deletes its folder.
+
+## Memory
+
+The assistant can remember preferences and decisions between conversations. Look at, change or delete everything it remembers under Settings, Memory, or switch memory off there. Memories stay on this computer.
+
+Long conversations are shortened when they no longer fit. Your own requests and the plan are kept word for word, and the panel shows when it happens.
+
+## Appearance
+
+Press Ctrl+Shift+A or click Appearance. Changes show at once, and every step can be undone.
+
+- **Theme:** choose one for light and one for dark. Themes that come with Hearth stay as they are. When you change one, you continue with your own copy.
+- **Colors:** let Hearth make a whole palette from one color, or set each color. A hint appears when text becomes hard to read.
+- **Details:** fonts, text size, spacing, corners, borders, shadows, movement, icon size and line width, and the style of messages and buttons.
+- **Layout:** workspaces for chatting, programming, research or watching the assistant, and the order and size of every part.
+- **Extras:** background picture, your own font files and custom CSS.
+
+Themes can be exported and shared. CSS from somebody else does nothing until you have looked at it and allowed it. While the assistant asks for permission, custom CSS is switched off, so a theme can never hide or change a question.
+
+**When a theme went wrong,** Ctrl+Alt+0 returns to the standard appearance. Your own themes are kept.
 
 ## More tools
 
@@ -63,18 +119,30 @@ Under Settings, Tools and MCP you can add:
 
 | Keys | Action |
 | --- | --- |
+| Ctrl+K | Search commands and conversations |
 | Ctrl+N | New conversation |
-| Ctrl+B | Show or hide the sidebar |
-| Ctrl+J | Show or hide the activity panel |
+| Ctrl+Shift+F | Search in all conversations |
+| Ctrl+F | Find in this conversation |
+| Ctrl+. | Stop the assistant |
+| Ctrl+Shift+P | Pause or continue |
+| Ctrl+B, Ctrl+J | Show or hide the sidebar, the activity panel |
+| Ctrl+M | Models |
+| Ctrl+Shift+A | Appearance |
+| Ctrl+D, Ctrl+S | Favorite, save as a document |
 | Ctrl+, | Settings |
+| Ctrl+Alt+0 | Return to the standard appearance |
+
+All except the last one can be changed under Settings, Keyboard.
 
 ## When something is wrong
 
 | Problem | What to do |
 | --- | --- |
-| "Ollama is not running" | Settings, Models, Restart. The log is in `%APPDATA%\Hearth\logs\ollama.log`. |
-| Very slow answers | Close other programs that use the graphics card, or use the smaller model. |
-| It goes in circles | Stop it and say what is wrong, or start a new conversation with a smaller request. |
-| Anything else | Run `scripts\verify-installation.ps1`. It tests every part and names the one that fails. |
+| The AI runtime does not start | Models, Your computer, Restart. The log is `logs\ollama.log` in the data folder, which Settings, About opens. |
+| Very slow answers | Close other programs that use the graphics card, or use a smaller model |
+| The graphics card is not used | Models, Your computer says why for each card. Often a newer driver helps. |
+| A recommendation seems wrong | Run a benchmark, or correct the memory sizes under Your computer |
+| It goes in circles | Stop it and say what is wrong, or start a new conversation with a smaller request |
+| Anything else | With an installation from the source, run `scripts\verify-installation.ps1`. It names the part that fails. |
 
 Local models make more mistakes than the large cloud models. Check important results yourself.

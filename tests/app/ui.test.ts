@@ -35,8 +35,8 @@ it('walks through the setup wizard', async () => {
   await page.getByText('Welcome to Hearth').waitFor(); await page.getByRole('button', { name: 'Continue' }).waitFor(); await shot('1-wizard');
   await page.getByRole('button', { name: 'Continue' }).click(); await page.getByRole('radio', { name: /fake/i }).first().click(); await shot('2-wizard-model');
   await page.getByRole('button', { name: 'Continue' }).click(); await shot('3-wizard-folder'); expect(await page.getByLabel('Workspace folder').inputValue()).toBe(workspace);
-  await page.getByRole('button', { name: 'Continue' }).click(); await page.getByLabel('Your name').fill('Alex'); await page.getByRole('button', { name: 'Start' }).click();
-  await page.getByText('What shall we make, Alex?').waitFor(); await shot('4-welcome');
+  await page.getByRole('button', { name: 'Continue' }).click(); await page.getByLabel('Your name').fill('Robin'); await page.getByRole('button', { name: 'Start' }).click();
+  await page.getByText('What shall we make, Robin?').waitFor(); await shot('4-welcome');
 });
 
 it('runs a task with approval, a question, live progress and a formatted answer', async () => {
@@ -66,7 +66,7 @@ it('searches, renames, stars and deletes conversations', async () => {
   const item = page.locator('.list .item', { hasText: 'Make a greeting tool' }); await item.hover(); await item.getByRole('button', { name: 'Add to favorites' }).click(); await page.getByText('Favorites').waitFor();
   await page.getByLabel('Search conversations').fill('zzz'); await page.getByText('Nothing found for').waitFor(); await page.getByLabel('Search conversations').fill('greeting'); await item.waitFor(); await page.getByLabel('Search conversations').fill('');
   await item.hover(); await item.getByRole('button', { name: 'More' }).click(); await page.locator('.menu').getByRole('button', { name: 'Rename' }).click(); await page.getByLabel('Conversation name').fill('Greeter'); await page.keyboard.press('Enter'); const renamed = page.locator('.list .item', { hasText: 'Greeter' });
-  await renamed.hover(); await renamed.getByRole('button', { name: 'More' }).click(); await page.locator('.menu').getByRole('button', { name: 'Delete' }).click(); await page.locator('.dialog').getByRole('button', { name: 'Delete' }).click(); await page.getByText('What shall we make, Alex?').waitFor(); expect(await renamed.count()).toBe(0);
+  await renamed.hover(); await renamed.getByRole('button', { name: 'More' }).click(); await page.locator('.menu').getByRole('button', { name: 'Delete' }).click(); await page.locator('.dialog').getByRole('button', { name: 'Delete' }).click(); await page.getByText('What shall we make, Robin?').waitFor(); expect(await renamed.count()).toBe(0);
 });
 
 it('stays usable in a small window and reports no errors', async () => {

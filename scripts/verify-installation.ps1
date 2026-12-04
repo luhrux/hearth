@@ -13,7 +13,7 @@ function Check($Name, [scriptblock]$Test) {
 
 Write-Step 'Computer'
 Check 'Windows' { $o = Get-CimInstance Win32_OperatingSystem; "$($o.Caption) build $($o.BuildNumber)" }
-Check 'Graphics card' { & nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader }
+Check 'Graphics card' { (@(Get-CimInstance Win32_VideoController) | ForEach-Object { "$($_.Name), driver $($_.DriverVersion)" }) -join '; ' }
 
 Write-Step 'Tools'
 Check 'Node.js' { & node --version }
@@ -38,13 +38,14 @@ try {
     $l = @(Get-NetTCPConnection -State Listen -LocalPort $OllamaPort | Select-Object -ExpandProperty LocalAddress -Unique)
     if ($l.Count -and -not ($l | Where-Object { $_ -notin '127.0.0.1', '::1' })) { $l -join ', ' } else { throw "listening on $($l -join ', ')" }
   }
-  $e = Get-HearthEnv; $model = if ($e -and $e.model) { $e.model } else { $script:DefaultModel }
-  Check 'Model' { if (@((Invoke-RestMethod "$OllamaUrl/api/tags").models | ForEach-Object { $_.name }) -contains $model) { $model } }
-  if (-not $Quick) {
+  $have = @((Invoke-RestMethod "$OllamaUrl/api/tags").models | ForEach-Object { $_.name }); $e = Get-HearthEnv
+  $model = if ($e -and $have -contains $e.model) { $e.model } else { $have | Select-Object -First 1 }
+  if ($model) { Write-Ok "Model: $model" } else { Write-Note 'No model is installed yet. Hearth recommends one when you start it.' }
+  if ($model -and -not $Quick) {
     $script:T = $null
     Check 'Model answers' { $script:T = Test-HearthModel $model; if ($T.Answer) { "$($T.Speed) tokens per second" } }
     Check 'Model calls tools' { if ($T.Tools) { 'yes' } }
-    Check 'Graphics card is used' { if ($T.Gpu -gt 0) { "$($T.Gpu)% of the model" } }
+    if ($T) { if ($T.Gpu -gt 0) { Write-Ok "Graphics card is used for $($T.Gpu)% of the model" } else { Write-Note 'The model runs on the processor only. That works, but a supported graphics card is much faster.' } }
     Check 'Context length' { if ($T.Context -ge 32768) { "$($T.Context) tokens" } else { throw "only $($T.Context)" } }
   }
 } catch { $script:Failed++; Write-Bad $_.Exception.Message } finally { Stop-HearthOllama $server }

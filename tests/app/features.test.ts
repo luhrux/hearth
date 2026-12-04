@@ -13,11 +13,11 @@ const replies: Reply[] = [{ thinking: 'The user wants to know about the price.',
 
 beforeAll(async () => {
   fs.mkdirSync(shots, { recursive: true }); fs.writeFileSync(path.join(project, 'prices.py'), 'def discount_for(customer):\n    return 5\n'); fs.writeFileSync(path.join(project, 'README.md'), '# Shop'); fake = await fakeOllama(replies);
-  const e = new Engine({ dataDir, emit: () => undefined, trash: async () => undefined }); e.settings.update({ ollamaUrl: fake.url, model: 'fake:1b', workspaceRoot: workspace, setupDone: true, userName: 'Alex' }); await e.api.saveProject({ name: 'Shop', path: project, instructions: 'Prices are in euros.' }); await e.shutdown();
+  const e = new Engine({ dataDir, emit: () => undefined, trash: async () => undefined }); e.settings.update({ ollamaUrl: fake.url, model: 'fake:1b', workspaceRoot: workspace, setupDone: true, userName: 'Robin' }); await e.api.saveProject({ name: 'Shop', path: project, instructions: 'Prices are in euros.' }); await e.shutdown();
   if (fs.existsSync('logs/benchmarks.jsonl')) { const { Database } = await import('../../src/backend/database/db'); const d = new Database(path.join(dataDir, 'hearth.db')); for (const l of fs.readFileSync('logs/benchmarks.jsonl', 'utf8').trim().split('\n')) d.saveBenchmark(JSON.parse(l)); d.close(); }
   const env = Object.fromEntries(Object.entries({ ...process.env, HEARTH_DATA_DIR: dataDir }).filter(([k, v]) => v !== undefined && k !== 'ELECTRON_RUN_AS_NODE')) as Record<string, string>;
   app = await _electron.launch(process.env.HEARTH_EXE ? { executablePath: process.env.HEARTH_EXE, env } : { args: ['.'], env }); page = await app.firstWindow(); page.setDefaultTimeout(15000); page.on('pageerror', (x) => errors.push(x.message)); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  await page.getByText('What shall we make, Alex?').waitFor(); await page.emulateMedia({ colorScheme: 'dark' });
+  await page.getByText('What shall we make, Robin?').waitFor(); await page.emulateMedia({ colorScheme: 'dark' });
 });
 afterAll(async () => { await app?.close(); await fake?.close(); });
 

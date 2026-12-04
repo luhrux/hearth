@@ -1,0 +1,15 @@
+name: Idea
+description: Something Hearth should be able to do
+labels: [idea]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What do you want to get done?
+      description: The goal helps more than a finished design.
+    validations:
+      required: true
+  - type: textarea
+    id: now
+    attributes:
+      label: How do you do it today?

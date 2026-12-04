@@ -1,37 +1,82 @@
 # Hearth
 
-A private AI assistant for Windows that does real work on your computer. It plans, writes files, runs commands, tests what it built in a browser and fixes its own mistakes. The AI model runs on your own graphics card through Ollama. There is no account, no API key and no cloud model.
+**A private AI assistant for Windows that does real work on your computer.** It plans, edits files, runs commands, tests what it built in a browser, reads and writes documents, and fixes its own mistakes. The AI model runs on your own hardware. There is no account, no API key, no cloud model and no telemetry.
+
+You do not have to know anything about local AI. Hearth looks at your computer, says which model fits and why, and installs it when you agree.
+
+![Hearth working on a task](docs/images/work.png)
+
+## What it does
+
+- **Finds the right model.** It reads your processor, memory and graphics cards and recommends a model for everyday use, programming, autonomous work, long texts and more. Every recommendation has reasons, and estimated speeds are never mixed up with measured ones.
+- **Works on its own, with limits you set.** It shows its plan, every file it changes and every command it runs. You can pause, stop, undo file changes, and decide what it may do. It asks before anything risky.
+- **Handles your files.** Code, text, Word, Excel, PowerPoint and PDF, as well as pictures when the model can see.
+- **Looks the way you like.** Eight themes, six workspaces, your own colors, fonts, shapes and layout, safe custom CSS, and undo for every step.
+- **Keeps things together.** Projects with their own instructions and permissions, a memory you can read and edit, search in all conversations.
+- **Can be extended.** MCP servers, your own tools, and a second local model server such as LM Studio or llama.cpp.
+
+| Model recommendations | Appearance studio |
+| --- | --- |
+| ![Recommended models for this computer](docs/images/models.png) | ![Themes and colors](docs/images/appearance.png) |
+
+## What you need
+
+Windows 10 22H2 or Windows 11 on a 64-bit processor. Any graphics card helps, but none is required.
+
+| Your computer | What to expect |
+| --- | --- |
+| 8 GB memory, no graphics card | Small models for questions and short texts. Not reliable for autonomous work. |
+| 16 GB memory, graphics card with 6 to 8 GB | Good answers, pictures and simple tasks |
+| 32 GB memory, graphics card with 12 GB or more | Programming and longer autonomous work |
+
+A model needs between 1 and 25 GB of disk space, very large ones more. Hearth shows the size before every download.
+
+Hearth has been tested on one computer with an NVIDIA RTX 3060. Other hardware is covered by simulated tests and by what Ollama supports, so [reports from other computers](CONTRIBUTING.md#reporting-hardware) are very welcome. Linux and macOS are not supported yet.
 
 ## Install
 
-You need Windows 10 22H2 or Windows 11, about 45 GB of free disk space, and ideally an NVIDIA graphics card with 12 GB of memory plus 32 GB of normal memory. Open PowerShell in this folder and run:
+### From a release
+
+Download `Hearth-Setup-x.y.z.exe` from the Releases page and run it. It installs for your Windows account and needs no administrator rights. At the first start Hearth offers to install Ollama, the program that runs the models, and recommends a model. Both are downloaded from their official sources after you agree.
+
+The installer is not signed, so Windows may show a warning.
+
+**Portable:** unpack `Hearth-x.y.z-portable-x64.zip` anywhere and start `Hearth.exe`. To also keep conversations, models and settings in that folder, create an empty folder named `HearthData` next to `Hearth.exe` first.
+
+### From the source
+
+Open PowerShell in this folder and run:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\install.ps1
 ```
 
-This installs what is missing, downloads the model (22.6 GB), builds the app, installs it for your Windows account and puts a shortcut on the desktop. You can run it again at any time. It leaves alone what is already there.
-
-Windows may ask for administrator approval if Node.js or Git is missing. Nothing else needs it.
+This installs what is missing, builds the app, installs it for your account and creates a desktop shortcut. It can be run again at any time and leaves alone what is already there. Windows may ask for administrator approval if Node.js or Git is missing. Nothing else needs it. No model is downloaded without your choice.
 
 | Script | What it does |
 | --- | --- |
 | `scripts\install.ps1` | Installs the tools, Ollama, the packages and the browser, then runs `setup.ps1` |
-| `scripts\setup.ps1` | Downloads and tests the model, then builds and installs the app. Use `-Model qwen3.5:9b` for the smaller model. |
-| `scripts\verify-installation.ps1` | Tests every part, including the model. Changes nothing. |
-| `scripts\update.ps1` | Updates packages and the model, runs the tests and reinstalls the app |
+| `scripts\setup.ps1` | Builds and installs the app, and tests the model if there is one. `-Model qwen3.5:9b` also downloads that model. |
+| `scripts\verify-installation.ps1` | Tests every part. Changes nothing. |
+| `scripts\update.ps1` | Updates packages and your model, runs the tests and reinstalls the app |
 | `scripts\uninstall.ps1` | Removes the app. Keeps your conversations and models unless you ask otherwise. |
 
-## Use
+## Privacy and safety
 
-Start Hearth from the desktop, follow the short setup, and describe what you want. The [user guide](docs/USER_GUIDE.md) explains the rest.
+Conversations, files and hardware details stay on your computer. Hearth uses the internet only to download Ollama and models you chose, and for web searches and websites the assistant opens. You can switch that off, and the addresses are shown in the title bar.
 
-Hearth runs programs with your own Windows rights and is not a sandbox. Read [what it does and does not protect against](docs/SECURITY.md#what-it-does-not-protect-against) before you use it with important files.
+**Hearth is not a sandbox.** Programs it starts run with your own Windows rights. Read [what it does and does not protect against](docs/SECURITY.md#what-it-does-not-protect-against) before you use it with important files. Local models also make more mistakes than the large cloud models, so check important results.
 
-## More
+## Documentation
 
 - [User guide](docs/USER_GUIDE.md)
+- [How models are chosen](docs/MODELS.md)
 - [Security](docs/SECURITY.md)
-- [Architecture](docs/ARCHITECTURE.md)
-- [Development](docs/DEVELOPMENT.md)
+- [Architecture](docs/ARCHITECTURE.md) and [development](docs/DEVELOPMENT.md)
+- [Contributing](CONTRIBUTING.md)
 - [What is missing and what comes next](TODO.md)
+- [Changes](CHANGELOG.md)
+
+## License
+
+[MIT](LICENSE). The licenses of included software are in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt). Models are not part of Hearth and have their own licenses, which the Models page shows.

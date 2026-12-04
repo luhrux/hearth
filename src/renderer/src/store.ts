@@ -30,7 +30,9 @@ export function toast(text: string, kind: Toast['kind'] = 'info') { const id = +
 /** Runs an action and shows its error instead of failing silently. */
 export async function attempt<T>(fn: () => Promise<T>): Promise<T | undefined> { try { return await fn(); } catch (e) { toast((e as Error).message, 'error'); return undefined; } }
 
-export const refreshList = async () => { const { search, archive } = get(); const [conversations, projects, found] = await Promise.all([api.listConversations(search, archive), api.listProjects(), search.trim().length > 1 ? api.findMessages(search) : []]); if (search === get().search) set({ conversations, projects, found }); };
+let listCall = 0;
+/** Answers can arrive in another order than the questions were asked, so only the newest one counts. */
+export const refreshList = async () => { const call = ++listCall; const { search, archive } = get(); const [conversations, projects, found] = await Promise.all([api.listConversations(search, archive), api.listProjects(), search.trim().length > 1 ? api.findMessages(search) : []]); if (call === listCall) set({ conversations, projects, found }); };
 /** Labels, abilities and ratings of the models. Reading the hardware takes a moment, so nothing waits for it. */
 export const refreshAdvice = async () => { const advice = await api.recommendations().catch(() => null); if (advice) set({ advice }); };
 export const refreshModels = async () => { set({ models: await api.listModels().catch(() => []) }); void refreshAdvice(); };

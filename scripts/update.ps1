@@ -32,8 +32,8 @@ try {
 
 if (-not $SkipModel) {
   Write-Step 'Updating the model'
-  $e = Get-HearthEnv; $model = if ($e -and $e.model) { $e.model } else { $script:DefaultModel }
+  $e = Get-HearthEnv; $model = if ($e) { $e.model }
   $server = Start-HearthOllama
-  try { $env:OLLAMA_HOST = "127.0.0.1:$OllamaPort"; Invoke-Native $OllamaExe @('pull', $model) } finally { Stop-HearthOllama $server }
+  try { $env:OLLAMA_HOST = "127.0.0.1:$OllamaPort"; if ($model -and @((Invoke-RestMethod "$OllamaUrl/api/tags").models | ForEach-Object { $_.name }) -contains $model) { Invoke-Native $OllamaExe @('pull', $model) } else { Write-Note 'No model to update.' } } finally { Stop-HearthOllama $server }
 }
 & "$PSScriptRoot\setup.ps1"

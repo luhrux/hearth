@@ -17,11 +17,11 @@ beforeAll(async () => {
   fs.mkdirSync(shots, { recursive: true }); fs.copyFileSync('build-resources/icon.png', path.join(workspace, 'logo.png'));
   fake = await fakeOllama([call('create_document', { path: 'report.pdf', content: REPORT }), call('view_image', { path: 'logo.png' }), { content: 'I wrote **report.pdf** and looked at the logo.' }], ['completion', 'tools', 'vision']);
   speech = http.createServer((q, r) => { let n = 0; q.on('data', (d) => (n += d.length)); q.on('end', () => { heard.push(n); r.setHeader('content-type', 'application/json'); r.end(JSON.stringify({ text: 'Please add a chart.' })); }); }); await new Promise<void>((x) => speech.listen(0, '127.0.0.1', x));
-  const e = new Engine({ dataDir, emit: () => undefined, trash: async () => undefined }); e.settings.update({ ollamaUrl: fake.url, model: 'fake:1b', workspaceRoot: workspace, setupDone: true, userName: 'Alex', speechUrl: `http://127.0.0.1:${(speech.address() as any).port}` });
+  const e = new Engine({ dataDir, emit: () => undefined, trash: async () => undefined }); e.settings.update({ ollamaUrl: fake.url, model: 'fake:1b', workspaceRoot: workspace, setupDone: true, userName: 'Robin', speechUrl: `http://127.0.0.1:${(speech.address() as any).port}` });
   await e.api.saveMcp({ name: 'Notes', transport: 'stdio', command: 'x.exe', args: [], env: { NOTES_KEY: 'plain-secret-value' }, url: '', enabled: false, approvedTools: [] }); await e.shutdown();
   const env = Object.fromEntries(Object.entries({ ...process.env, HEARTH_DATA_DIR: dataDir }).filter(([k, v]) => v !== undefined && k !== 'ELECTRON_RUN_AS_NODE')) as Record<string, string>;
   const flags = ['--use-fake-device-for-media-stream']; app = await _electron.launch(process.env.HEARTH_EXE ? { executablePath: process.env.HEARTH_EXE, args: flags, env } : { args: ['.', ...flags], env }); page = await app.firstWindow(); page.setDefaultTimeout(20000); page.on('pageerror', (x) => errors.push(x.message)); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  await page.getByText('What shall we make, Alex?').waitFor(); await page.emulateMedia({ colorScheme: 'dark' });
+  await page.getByText('What shall we make, Robin?').waitFor(); await page.emulateMedia({ colorScheme: 'dark' });
 });
 afterAll(async () => { await app?.close(); await fake?.close(); speech?.closeAllConnections(); speech?.close(); });
 

@@ -1,38 +1,37 @@
 # To do
 
-What is missing, limited or untested. Everything else described in the [user guide](docs/USER_GUIDE.md) is built.
+What is missing, limited or untested. Everything described in the [user guide](docs/USER_GUIDE.md) is built.
 
 ## Not built
 
-- Image generation
-- Transcribing audio
-- Reading text aloud
-- Creating Word, Excel and PDF files through a tool of their own. The assistant can write a Python script for this instead.
-- Reading Word and Excel files, and scanned PDFs without text
-- A GitHub page in the app. The assistant can use `git` and `gh` through commands, and asks before it uploads anything.
-- Docker
-- Automatic updates of the app. Run `scripts\update.ps1` instead.
-
-[Architecture](docs/ARCHITECTURE.md#adding-things) describes where each of these fits in.
+- **Linux and macOS.** Their hardware can be read, and that is tested with recorded output. Commands, their safety checks and the installer are made for Windows.
+- **Reading scanned pages** that contain no text
+- **Built-in speech and picture models.** Hearth uses programs you run yourself.
+- **Other icon packs.** Size and line width of the icons can be changed.
+- **Spoken conversation** that listens all the time. You can dictate a message and have an answer read aloud.
+- **A GitHub page in the app.** The assistant can use `git` and `gh` through commands, and asks before it uploads anything.
+- **Automatic updates.** Install the new version over the old one, or run `scripts\update.ps1`.
+- **Several assistants at once on one task.** Reading tools can run side by side, but one model does the work.
 
 ## Limits
 
-- **The model makes mistakes.** It can miss details of a request. The app makes it compare new programs with the request, which helps but does not guarantee anything. Results are in [Development](docs/DEVELOPMENT.md#results-so-far).
-- **The model does not see the browser.** It reads the text and controls of a page, but not how it looks. Screenshots are for you.
+- **The model makes mistakes.** It can miss details of a request. Results are in [Development](docs/DEVELOPMENT.md#results-so-far).
+- **Ratings of models are a judgement,** and speeds for other cards than the RTX 3060 are calculated. See [How models are chosen](docs/MODELS.md).
 - **Hearth is not a sandbox.** See [Security](docs/SECURITY.md#what-it-does-not-protect-against).
 - **Undo covers only files changed with the file tools**, not those changed by commands.
-- **The installer is not signed.** Windows may warn when it is started on another PC.
+- **The installer is not signed.** Windows may warn when it is started.
 
 ## Not tested
 
+- Windows 10, ARM computers, graphics cards from AMD and Intel, several cards, and computers without one. There are tests with simulated hardware only.
+- Real speech and picture programs. The tests use small programs that answer in the same way.
+- Opening created files in Microsoft Office. Two independent libraries read them correctly.
 - The options of `scripts\uninstall.ps1` that also delete models, the runtime or your data
 - What `scripts\update.ps1` does when a test fails, and updating Ollama or the model with it
-- Installing on another computer, on Windows 10, or without an NVIDIA card
-- Installing Ollama from inside the app. The install script has been used instead.
 - Very long conversations with the real model. Shortening old messages is tested with a scripted model.
 
 ## Next
 
-1. Word and Excel files
-2. Letting the model look at browser screenshots
-3. Transcribing audio
+1. Measured speeds from other graphics cards
+2. Reading scanned pages
+3. Commands and safety checks for Linux
