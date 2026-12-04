@@ -7,6 +7,7 @@ import { useLook } from './look';
 import { CATEGORY, MemoryDialog } from './Project';
 import { attempt, refreshList, saveSettings, showModels, toast, useStore } from './store';
 import { ToolRules } from './ToolRules';
+import { Updates } from './Updates';
 import { Dialog, Range, Reset, Segments, Text, Toggle } from './ui';
 import { read, stopReading, useVoice } from './speech';
 
@@ -131,7 +132,7 @@ function Log() {
 
 function About() {
   const [i, setI] = useState<{ version: string; electron: string; dataDir: string } | null>(null); useEffect(() => void native.info().then(setI), []);
-  return <><h2>About</h2><p>Hearth {i?.version}</p><p className="dim">A private assistant that runs on your own computer. Models run locally through Ollama.</p>{i && <div className="field"><span className="label">Your data</span><p className="small dim">Conversations, memories, settings and undo copies are in {i.dataDir}</p><div><button className="btn small" onClick={() => void attempt(() => native.openFolder(i.dataDir))}>Open data folder</button></div></div>}<p className="small dim">Hearth is free software under the MIT license. The licenses of the parts made by others are in THIRD_PARTY_NOTICES.txt in the folder of the program.</p></>;
+  return <><h2>About</h2><p>Hearth {i?.version}</p><p className="dim">A private assistant that runs on your own computer. Models run locally through Ollama.</p><Updates />{i && <div className="field"><span className="label">Your data</span><p className="small dim">Conversations, memories, settings and undo copies are in {i.dataDir}</p><div><button className="btn small" onClick={() => void attempt(() => native.openFolder(i.dataDir))}>Open data folder</button></div></div>}<p className="small dim">Hearth is free software under the MIT license. The licenses of the parts made by others are in THIRD_PARTY_NOTICES.txt in the folder of the program.</p></>;
 }
 
 function Media() {

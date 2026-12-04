@@ -1,4 +1,4 @@
-import { Archive, ArchiveRestore, ArrowLeft, Boxes, FileDown, Folder, FolderPlus, GitBranch, MoreHorizontal, Palette, PanelLeftClose, Pencil, Plus, Search, Settings2, Star, Trash2 } from 'lucide-react';
+import { Archive, ArchiveRestore, ArrowLeft, Boxes, CircleArrowUp, FileDown, Folder, FolderPlus, GitBranch, MoreHorizontal, Palette, PanelLeftClose, Pencil, Plus, Search, Settings2, Star, Trash2 } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { Conversation } from '@shared/types';
 import { ago, api } from './api';
@@ -49,7 +49,7 @@ function byTime(list: Conversation[]): [string, Conversation[]][] {
 }
 
 export function Sidebar() {
-  const { conversations, projects, search, found, archive: inArchive, view, projectId } = useStore(); const layout = useLayout().sidebar; const [add, setAdd] = useState(false); const [text, setText] = useState(search);
+  const { conversations, projects, search, found, archive: inArchive, view, projectId, update } = useStore(); const layout = useLayout().sidebar; const [add, setAdd] = useState(false); const [text, setText] = useState(search);
   useEffect(() => { const t = setTimeout(() => { if (text !== useStore.getState().search) { useStore.setState({ search: text }); void refreshList(); } }, 180); return () => clearTimeout(t); }, [text]);
   const favorites = conversations.filter((c) => c.favorite); const loose = conversations.filter((c) => !c.favorite && (!c.projectId || !projects.some((p) => p.id === c.projectId))); const showArchive = (on: boolean) => { useStore.setState({ archive: on }); void refreshList(); };
   const sections: Record<string, ReactNode> = {
@@ -76,6 +76,7 @@ export function Sidebar() {
         {search && !conversations.length && !found.length && <p className="small faint" style={{ padding: 10 }}>Nothing found for "{search}".</p>}
       </nav>
       <div className="side-foot">
+        {update && ['available', 'downloading', 'ready'].includes(update.state) && <button className="item update" onClick={() => useStore.setState({ settingsTab: 'about' })}><CircleArrowUp size={15} />{update.state === 'ready' ? `Install Hearth ${update.version}` : `Update to ${update.version}`}</button>}
         <button className={`item ${view === 'models' ? 'active' : ''}`} onClick={() => showModels()}><Boxes size={15} />Models</button><button className="item" onClick={() => useLook.setState((s) => ({ studio: !s.studio }))}><Palette size={15} />Appearance</button>
         <button className="item" onClick={() => showArchive(!inArchive)}><Archive size={15} />{inArchive ? 'Close the archive' : 'Archive'}</button><button className="item" onClick={() => useStore.setState({ settingsTab: 'general' })}><Settings2 size={15} />Settings</button></div>
       {add && <NewProject onClose={() => setAdd(false)} />}

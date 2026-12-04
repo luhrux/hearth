@@ -1,11 +1,11 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { createZstdDecompress } from 'node:zlib';
 import type { AppEvent, RuntimeStatus, Settings } from '@shared/types';
 import { safeEnv } from '../security/redact';
+import { download } from '../services/download';
 import { killTree } from '../tools/processes';
 import { ollamaIn, WINDOWS } from '../platform/os';
 import type { OllamaClient } from './ollama';
@@ -72,15 +72,8 @@ export class OllamaRuntime {
       fs.rmSync(tmp, { recursive: true, force: true }); const dir = path.join(tmp, 'files'); fs.mkdirSync(dir, { recursive: true }); let got = 0;
       for (const [name, label] of packages(process.arch, amd)) {
         const want = sums.split('\n').find((l) => l.trim().endsWith(`/${name}`))?.trim().split(/\s+/)[0]?.toLowerCase(); if (!want) throw new Error('The official checksum could not be found.');
-        const r = await this.fetchOk(`${base}/${name}`, signal); const total = Number(r.headers.get('content-length')) || 0;
-        const zip = path.join(tmp, name); const out = fs.createWriteStream(zip); const hash = createHash('sha256'); got = 0; let last = 0;
-        for await (const chunk of r.body as unknown as AsyncIterable<Uint8Array>) {
-          hash.update(chunk); got += chunk.length;
-          if (!out.write(chunk)) await new Promise<void>((x) => out.once('drain', () => x()));
-          if (Date.now() - last > 300) { last = Date.now(); say(`Downloading ${label}`, got, total); }
-        }
-        await new Promise<void>((x, no) => out.end((e?: Error | null) => (e ? no(e) : x())));
-        if (hash.digest('hex') !== want) throw new Error('The download does not match the official checksum, so it was not installed.');
+        const zip = path.join(tmp, name); let total = 0; const sum = await download(`${base}/${name}`, zip, signal, (g, t) => { got = g; total = t; say(`Downloading ${label}`, g, t); });
+        if (sum !== want) throw new Error('The download does not match the official checksum, so it was not installed.');
         say(`Unpacking ${label}`, got, total);
         await unpack(zip, dir, signal);
         fs.rmSync(zip, { force: true });

@@ -10,7 +10,8 @@ What is missing, limited or untested. Everything described in the [user guide](d
 - **Other icon packs.** Size and line width of the icons can be changed.
 - **Spoken conversation** that listens all the time. You can dictate a message and have an answer read aloud.
 - **A GitHub page in the app.** The assistant can use `git` and `gh` through commands, and asks before it uploads anything.
-- **Automatic updates.** Install the new version over the old one, or run `scripts\update.ps1`.
+- **Updates of portable copies and of the deb, rpm and tar.gz.** Hearth opens the download page for them.
+- **A signature for updates** that does not depend on the GitHub account
 - **Several assistants at once on one task.** Reading tools can run side by side, but one model does the work.
 
 ## Limits

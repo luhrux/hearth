@@ -22,6 +22,16 @@ jobs:
       - run: npm run notices -- --check
       - run: npm test
       - run: npm run test:app
+      - run: npm run dist
+      - run: npx electron-builder --win nsis --publish never -c.extraMetadata.version=99.0.0 -c.directories.output=release/next
+      - name: Install Hearth and let it update itself
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem release/Hearth-Setup-*.exe | Select-Object -First 1
+          Start-Process $setup.FullName -ArgumentList '/S' -Wait
+          $env:HEARTH_EXE = (Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter Hearth.exe | Select-Object -First 1).FullName
+          $env:HEARTH_UPDATE = (Resolve-Path release/next/Hearth-Setup-99.0.0.exe).Path
+          npm run test:update; exit $LASTEXITCODE
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -58,6 +68,12 @@ jobs:
             timeout 25 xvfb-run --auto-servernum "$app" > app.log 2>&1 || true; cat app.log
             test -f "$HEARTH_DATA_DIR/hearth.db" && ! grep -qiE "no usable sandbox|cannot open shared object" app.log
           done
+      - run: npx electron-builder --linux AppImage --publish never -c.extraMetadata.version=99.0.0 -c.directories.output=release/next
+      - name: Let the AppImage update itself
+        run: |
+          mkdir -p "$RUNNER_TEMP/app" && cp release/Hearth-*.AppImage "$RUNNER_TEMP/app/Hearth.AppImage" && chmod +x "$RUNNER_TEMP/app/Hearth.AppImage"
+          export APPIMAGE_EXTRACT_AND_RUN=1 HEARTH_EXE="$RUNNER_TEMP/app/Hearth.AppImage" HEARTH_UPDATE="$(ls "$PWD"/release/next/*.AppImage)"
+          xvfb-run --auto-servernum --server-args="-screen 0 1600x1000x24" npm run test:update
       - name: Install the real Ollama and ask a tiny model
         if: github.event_name == 'workflow_dispatch'
         run: npm run live:runtime

@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { Appearance, Asset } from '@shared/appearance';
 import type { BenchmarkResult, BenchPart, HardwareReport, Recommendations } from '@shared/platform';
-import { type AppEvent, type Attachment, type Conversation, type ConversationView, type CustomTool, type FoundMessage, type HardwareStatus, type McpServerConfig, type Memory, type ModelTest, type PermissionAnswer, type PermissionMode, type Project, type ProjectPage, type Settings, type StoragePart, type ToolRule } from '@shared/types';
+import { type AppEvent, type Attachment, type Conversation, type ConversationView, type CustomTool, type FoundMessage, type HardwareStatus, type McpServerConfig, type Memory, type ModelTest, type PermissionAnswer, type PermissionMode, type Project, type ProjectPage, type Settings, type StoragePart, type ToolRule, type UpdateWay } from '@shared/types';
 import { Agent } from './agent/agent';
 import { memoryBlock, systemPrompt } from './agent/prompt';
 import { attachmentText, ContextManager } from './context/manager';
@@ -25,6 +25,7 @@ import { HardwareService } from './services/hardware';
 import { ProjectIndex } from './services/projectindex';
 import { testMedia, transcribe } from './services/media';
 import { cleanRules, SettingsStore } from './services/settings';
+import { Updates } from './services/updates';
 import { exportJson, exportMarkdown, importConversations, storageParts } from './services/transfer';
 import { BrowserService, browserTools } from './tools/browser';
 import { customTool, validateCustomTool } from './tools/custom';
@@ -41,11 +42,11 @@ import { webTools } from './tools/web';
 export const BUILT_IN: Tool[] = [...filesystemTools, ...shellTools, ...webTools, ...browserTools, ...dataTools, ...documentTools, ...metaTools];
 const IMAGES = /\.(png|jpe?g|webp|gif|bmp)$/i;
 
-export interface EngineOptions { dataDir: string; trash: (p: string) => Promise<void>; emit: (e: AppEvent) => void; host?: Host }
+export interface EngineOptions { dataDir: string; trash: (p: string) => Promise<void>; emit: (e: AppEvent) => void; host?: Host; app?: { version: string; way: UpdateWay } }
 
 /** The whole assistant without any window. The app and the tests both use it through `api`. */
 export class Engine {
-  readonly db: Database; readonly settings: SettingsStore; readonly client: OllamaClient; readonly runtime: OllamaRuntime; readonly mcp: McpManager; readonly models: ModelHub; readonly hardware: HardwareService; readonly appearance: AppearanceStore;
+  readonly db: Database; readonly settings: SettingsStore; readonly client: OllamaClient; readonly runtime: OllamaRuntime; readonly mcp: McpManager; readonly models: ModelHub; readonly hardware: HardwareService; readonly appearance: AppearanceStore; readonly updates: Updates;
   private services: Services; private agent: Agent; private context: ContextManager;
   private states = new Map<string, SessionState>();
   private runs = new Map<string, { abort: AbortController; done: Promise<void> }>();
@@ -61,7 +62,7 @@ export class Engine {
     this.client = new OllamaClient(get);
     this.appearance = new AppearanceStore(o.dataDir); const log = path.join(o.dataDir, 'logs', 'ollama.log'); this.runtime = new OllamaRuntime(get, this.client, emit, log);
     this.models = new ModelHub(this.client, new OpenAiClient(get)); this.hardware = new HardwareService(get, log);
-    this.mcp = new McpManager(this.db, emit, o.host);
+    this.mcp = new McpManager(this.db, emit, o.host); this.updates = new Updates({ ...(o.app ?? { version: '0.0.0', way: 'manual' }), dataDir: o.dataDir, emit });
     this.context = new ContextManager(this.db, o.host?.shrink);
     this.services = {
       host: o.host ?? {},
@@ -113,7 +114,7 @@ export class Engine {
   }
   async shutdown() {
     for (const r of this.runs.values()) r.abort.abort();
-    this.pulls.forEach((p) => p.abort()); this.installing?.abort(); this.bench?.abort.abort();
+    this.pulls.forEach((p) => p.abort()); this.installing?.abort(); this.updates.cancel(); this.bench?.abort.abort();
     await Promise.all([...[...this.runs.values()].map((r) => r.done), this.bench?.done]);
     await Promise.allSettled([this.services.processes.stopAll(), this.services.browser.close(), this.mcp.stopAll()]);
     await this.runtime.stop(); this.services.index.close(); this.db.close();
@@ -327,6 +328,10 @@ export class Engine {
       await this.runtime.install(target, this.installing.signal, (await this.hardware.report()).gpus.some((g) => g.vendor === 'AMD' && g.kind !== 'integrated')); this.settings.update({ ollamaExe: ollamaIn(target) }); return this.runtime.start();
     },
     cancelInstall: async () => this.installing?.abort(),
+    updateStatus: async () => this.updates.get(),
+    checkUpdate: async () => this.updates.check(),
+    downloadUpdate: async () => this.updates.download(),
+    cancelUpdate: async () => this.updates.cancel(),
     hardware: async (): Promise<HardwareStatus> => this.hardware.live(this.runtime.get().state === 'running' ? await this.client.loaded().catch(() => []) : []),
     hardwareReport: async (fresh = false): Promise<HardwareReport> => this.hardware.report(fresh === true),
     recommendations: async (contextLength?: number): Promise<Recommendations> => {

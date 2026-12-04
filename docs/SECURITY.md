@@ -27,6 +27,8 @@ A command that cannot be checked is not run.
 
 **Downloads.** Ollama comes from its official release and is checked against the published checksum. Models come from the official Ollama registry, and Ollama checks each part. Nothing is downloaded without your choice.
 
+**Updates of Hearth.** Once a day Hearth reads the public list of releases on GitHub. The request contains no name, number or version that could identify you, but GitHub sees your internet address, as with every website. You can switch it off. Nothing is downloaded or installed without your click. The file must come from the releases of this project, match the checksum GitHub publishes, and still match it right before it starts. Older versions are never installed.
+
 **The app.** The interface runs in Electron's sandbox without access to Node.js, loads nothing from the internet and can only call the functions of the engine. The camera is never available, and the microphone only after you have set up a speech service.
 
 **Themes and imports.** Custom CSS cannot load anything, is kept apart from dialogs and questions, and is switched off while a permission question is open. CSS from a shared file does nothing until you have looked at it and allowed it. Imported conversations are added as text. Nothing in them is carried out.
@@ -45,4 +47,5 @@ Read this before you let it work on important files.
 - **Switching off the internet** stops the web tools and direct downloads. It does not stop programs, including npm and pip.
 - **Local data is not encrypted.** Conversations, memories, undo copies and settings are ordinary files in `%APPDATA%\Hearth` or `~/.config/Hearth`. Only the variables of MCP servers are encrypted.
 - **Speech and picture programs** you connect get the recordings and descriptions you send them. Hearth does not know what they do with them.
+- **Updates are as safe as the project's GitHub account.** There is no second signature. Somebody who took over the account could publish a harmful version.
 - **The installer is not signed**, so Windows may warn when it is started on another PC.

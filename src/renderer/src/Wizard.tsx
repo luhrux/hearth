@@ -5,7 +5,7 @@ import type { ModelTest } from '@shared/types';
 import { api, bytes, gib, native } from './api';
 import { Logo } from './App';
 import { attempt, refreshAdvice, saveSettings, useStore } from './store';
-import { Meter } from './ui';
+import { Meter, Toggle } from './ui';
 
 const Line = ({ ok, children }: { ok: boolean | null; children: React.ReactNode }) => <div className="row" style={{ alignItems: 'flex-start' }}>{ok === null ? <Loader2 size={16} className="spin" style={{ marginTop: 3 }} /> : ok ? <Check size={16} color="var(--ok)" style={{ marginTop: 3 }} /> : <CircleAlert size={16} color="var(--warn)" style={{ marginTop: 3 }} />}<span className="grow">{children}</span></div>;
 
@@ -57,6 +57,7 @@ export function Wizard() {
       {step === 3 && <>
         <div><h1>Ready</h1><p className="dim" style={{ marginTop: 8 }}>Describe what you want in your own words. You can watch every step, stop at any time and undo file changes.</p></div>
         <div className="field"><label htmlFor="nm">Your name</label><input id="nm" value={name} placeholder="Optional" onChange={(e) => setName(e.target.value)} /></div>
+        {settings && <Toggle label="Look for new versions of Hearth" hint="Asks GitHub when Hearth opens and once a day. Nothing about you is sent, and nothing is installed without your click." value={settings.checkUpdates} onChange={(v) => void saveSettings({ checkUpdates: v })} />}
         <div className="row"><button className="btn" onClick={() => setStep(2)}>Back</button><span className="grow" /><button className="btn primary" onClick={() => void saveSettings({ userName: name.trim(), setupDone: true })}>Start</button></div>
       </>}
     </div></div></div>

@@ -12,7 +12,7 @@ import { noteHost } from './shell';
 import { confirm, fail, ok, type Tool, type ToolContext } from './types';
 import { checkUrl, untrusted } from './web';
 
-const SYSTEM_BROWSERS = ['chromium', 'chromium-browser', 'google-chrome-stable', 'google-chrome', 'microsoft-edge-stable', 'brave-browser'].flatMap((n) => [`/usr/bin/${n}`, `/usr/local/bin/${n}`]).concat('/opt/google/chrome/chrome', '/snap/bin/chromium', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome');
+const SYSTEM_BROWSERS = ['google-chrome-stable', 'google-chrome', 'chromium', 'chromium-browser', 'microsoft-edge-stable', 'brave-browser'].flatMap((n) => [`/usr/bin/${n}`, `/usr/local/bin/${n}`]).concat('/opt/google/chrome/chrome', '/snap/bin/chromium', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome');
 /** A separate browser with an empty profile. It never has the user's logins or history. */
 export class BrowserService {
   private browser: Browser | null = null;
@@ -27,10 +27,15 @@ export class BrowserService {
     await this.close();
     process.env.PLAYWRIGHT_BROWSERS_PATH = browsersDir;
     const { chromium } = await import('playwright-core');
-    const exe = [browsersDir, WINDOWS ? path.join(process.env.LOCALAPPDATA ?? '', 'ms-playwright') : path.join(os.homedir(), '.cache', 'ms-playwright')].flatMap((d) => { try { return fs.readdirSync(d).filter((x) => /^chromium-\d+$/.test(x)).sort().reverse().map((x) => path.join(d, x)); } catch { return []; } })
-      .flatMap((d) => (WINDOWS ? ['chrome-win64', 'chrome-win'] : ['chrome-linux64', 'chrome-linux']).map((s) => path.join(d, s, WINDOWS ? 'chrome.exe' : 'chrome'))).concat(WINDOWS ? [] : SYSTEM_BROWSERS).find((f) => fs.existsSync(f));
-    if (!exe && !WINDOWS) throw new Error('No browser was found. Install Chromium or Google Chrome with the package manager of this system.');
-    this.browser = await chromium.launch({ headless: !browserVisible, chromiumSandbox: true, ...(WINDOWS ? {} : { env: safeEnv() as Record<string, string> }), ...(exe ? { executablePath: exe } : { channel: 'msedge' }) });
+    const found = [browsersDir, WINDOWS ? path.join(process.env.LOCALAPPDATA ?? '', 'ms-playwright') : path.join(os.homedir(), '.cache', 'ms-playwright')].flatMap((d) => { try { return fs.readdirSync(d).filter((x) => /^chromium-\d+$/.test(x)).sort().reverse().map((x) => path.join(d, x)); } catch { return []; } })
+      .flatMap((d) => (WINDOWS ? ['chrome-win64', 'chrome-win'] : ['chrome-linux64', 'chrome-linux']).map((s) => path.join(d, s, WINDOWS ? 'chrome.exe' : 'chrome'))).concat(WINDOWS ? [] : SYSTEM_BROWSERS).filter((f) => fs.existsSync(f));
+    if (!found.length && !WINDOWS) throw new Error('No browser was found. Install Chromium or Google Chrome with the package manager of this system.');
+    const start = (exe?: string) => chromium.launch({ headless: !browserVisible, chromiumSandbox: true, ...(WINDOWS ? {} : { env: safeEnv() as Record<string, string> }), ...(exe ? { executablePath: exe } : { channel: 'msedge' }) });
+    // On Linux an installed browser may be unable to use its sandbox. Then the next one is tried, never one without a sandbox.
+    for (const [i, exe] of (WINDOWS ? found.slice(0, 1) : found).entries()) try { this.browser = await start(exe); break; } catch (e) {
+      if (WINDOWS || i === found.length - 1) throw /sandbox/i.test((e as Error).message) ? new Error('No installed browser can use its sandbox on this system, so none was started. Install Google Chrome or the Chromium of your distribution.') : e;
+    }
+    this.browser ??= await start();
     this.visible = browserVisible;
     return this.browser;
   }

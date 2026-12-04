@@ -20,7 +20,7 @@ To test the installed app instead of the build, set `HEARTH_EXE` to the path of 
 
 ## Linux
 
-Version 0.3.0 was written on Windows. The reader for Bash and its rules are tested on every system with a made-up Linux computer in `tests/unit/posix.test.ts`.
+The Linux version was written on Windows. The reader for Bash and its rules are tested on every system with a made-up Linux computer in `tests/unit/posix.test.ts`.
 
 The job `linux` in `.github/workflows/ci.yml` does the rest on Ubuntu 24.04: it runs all tests, builds the packages, installs the deb and drives the installed app. Started by hand, it also installs the real Ollama and asks a tiny model. The finished packages are attached to the run.
 
@@ -78,7 +78,9 @@ The estimates before the measurement were 34 to 55 tokens per second for the 35B
 1. Change the version in `package.json` and `src/backend/mcp/manager.ts`, and write `CHANGELOG.md`.
 2. Run `npm run notices`, `npm test`, `npm run test:app` and, with a model, `npm run live`.
 3. Run `npm run dist`. The installer and the portable version are in `release`. Take the Linux packages from the `linux` job on GitHub.
-4. Create the release by hand and add all files. Nothing is published automatically.
+4. Create the release by hand with the tag `v` and the version, and add all files before publishing it. Nothing is published automatically.
+
+Installed copies find the release through `services/updates.ts`. It needs a tag such as `v0.4.0` and the file names that `npm run dist` gives, and shows the text of the release as "What is new". The checks on GitHub install Hearth, offer it a newer build and click through the update on Windows and with the AppImage (`npm run test:update`, only on test servers, because it replaces the installed app).
 
 `npm audit --omit=dev` reports no known problems in what is shipped. `npm audit` still lists some in `electron-builder`, which only runs while packaging and only handles our own files. They disappear with its next version.
 

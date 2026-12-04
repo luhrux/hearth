@@ -134,6 +134,12 @@ Under Settings, Tools and MCP you can add:
 
 All except the last one can be changed under Settings, Keyboard.
 
+## Updates
+
+When there is a new version, "Update to ..." appears at the bottom of the sidebar. It opens Settings, About, where you can read what is new, download it and choose "Install and restart". Hearth closes, installs it and opens again. It does not do that while the assistant is working.
+
+Switch off "Look for updates by itself" if Hearth should never ask GitHub on its own. "Check for updates" still works.
+
 ## When something is wrong
 
 | Problem | What to do |

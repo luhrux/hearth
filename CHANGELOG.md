@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0
+
+- **Updates from inside the app.** Hearth tells you about a new version and installs it under Settings, About. This can be switched off.
+- On Linux the assistant tries the next installed browser when one cannot use its sandbox.
+
 ## 0.3.0
 
 - **A first version for Linux,** as AppImage, deb, rpm and tar.gz. It is experimental.

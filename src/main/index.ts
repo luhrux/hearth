@@ -7,6 +7,7 @@ import { Engine } from '../backend/engine';
 import { stopCommandChecker } from '../backend/security/commands';
 import { openAtLogin } from './autostart';
 import { host } from './host';
+import { install, updateWay } from './update';
 
 app.setName('Hearth');
 // Tests use their own folder, so they never touch the real conversations.
@@ -94,6 +95,13 @@ function registerIpc(e: Engine) {
   });
   handle('pick-asset', async (kind: 'font' | 'image') => (await dialog.showOpenDialog(win!, { properties: ['openFile'], filters: [kind === 'font' ? { name: 'Fonts', extensions: ['woff2', 'woff', 'ttf', 'otf'] } : { name: 'Pictures', extensions: ['png', 'jpg', 'jpeg', 'webp'] }] })).filePaths[0] ?? null);
   handle('copy', (text: string) => clipboard.writeText(String(text)));
+  handle('install-update', async () => {
+    if (e.db.conversations().some(isBusy)) throw new Error('The assistant is still working. Wait until it is finished, or stop it first.');
+    const file = await e.updates.ready(); const { way } = e.updates.get(); if (quitting) return; quitting = true;
+    await Promise.race([e.shutdown(), new Promise((r) => setTimeout(r, 12000))]).catch(() => undefined); stopCommandChecker();
+    try { await install(way, file); } catch (err) { dialog.showErrorBox('The update could not be installed', `${(err as Error).message}\n\nHearth opens again with the old version.`); app.relaunch(); }
+    app.exit(0);
+  });
   handle('info', () => ({ version: app.getVersion(), electron: process.versions.electron, dataDir: app.getPath('userData') }));
 }
 
@@ -102,10 +110,13 @@ else {
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
   void app.whenReady().then(() => {
     try {
-      engine = new Engine({ dataDir: app.getPath('userData'), emit: (e) => { send(e); notify(e); }, trash: (p) => shell.trashItem(p), host: host() });
+      engine = new Engine({ dataDir: app.getPath('userData'), emit: (e) => { send(e); notify(e); }, trash: (p) => shell.trashItem(p), host: host(), app: { version: app.getVersion(), way: updateWay() } });
     } catch (e) { dialog.showErrorBox('Hearth cannot open its data', `${(e as Error).message}\n\nFolder: ${app.getPath('userData')}`); app.exit(1); return; }
     registerIpc(engine); createWindow();
     const s = engine.settings.get(); void engine.runtime.start().then(() => (s.preloadModel && s.setupDone ? engine!.api.preload() : undefined)).catch(() => undefined); void engine.mcp.startAll();
+    // Tests have their own data folder and never ask GitHub.
+    const look = () => { const x = engine?.settings.get(); if (!quitting && x?.setupDone && x.checkUpdates && x.internet) void engine?.updates.check(); };
+    if (app.isPackaged && !process.env.HEARTH_DATA_DIR) { setTimeout(look, 8000); setInterval(look, 24 * 3600_000); }
   });
   app.on('window-all-closed', () => app.quit());
   app.on('before-quit', (e) => {

@@ -59,7 +59,7 @@ export interface Settings {
   toolRules: Record<string, ToolRule>;
   /** Own keys for commands of the interface. An empty text means no key. */
   shortcuts: Record<string, string>;
-  startWith: 'new' | 'last'; openAtLogin: boolean; preloadModel: boolean;
+  startWith: 'new' | 'last'; openAtLogin: boolean; preloadModel: boolean; checkUpdates: boolean;
   /** Programs on this computer that make pictures and write down speech. Empty means there is none. */
   imageUrl: string; imageApi: 'openai' | 'webui'; imageModel: string; speechUrl: string; speechModel: string;
   /** Name of a voice of the system for reading aloud, and its speed. */
@@ -88,6 +88,10 @@ export interface ProcessInfo { id: string; conversationId: string; command: stri
 export interface LogEntry { id: number; conversationId: string; tool: string; detail: string; decision: string; ok: boolean; ms: number; createdAt: number }
 export interface ContextUsage { used: number; budget: number; limit: number; system: number; tools: number; summary: number; messages: number; prunedMessages: number }
 
+/** How a copy of Hearth gets a new version: through its installer, by replacing the AppImage, or by hand. */
+export type UpdateWay = 'installer' | 'appimage' | 'manual';
+export interface UpdateStatus { state: 'idle' | 'checking' | 'current' | 'available' | 'downloading' | 'ready' | 'error'; current: string; version: string; notes: string; page: string; way: UpdateWay; completed: number; total: number; error: string; checkedAt: number }
+
 export type AppEvent =
   | { type: 'message'; message: Message }
   | { type: 'delta'; conversationId: string; messageId: string; content: string; thinking: string }
@@ -108,6 +112,7 @@ export type AppEvent =
   | { type: 'pull'; model: string; status: string; completed: number; total: number; done: boolean; error: string }
   | { type: 'install'; status: string; completed: number; total: number; done: boolean; error: string }
   | { type: 'mcp'; servers: McpServerState[] }
+  | { type: 'update'; status: UpdateStatus }
   | { type: 'benchmark'; progress: BenchProgress | null; result: BenchmarkResult | null; error: string }
   | { type: 'error'; conversationId: string; message: string };
 

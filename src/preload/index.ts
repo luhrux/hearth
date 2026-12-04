@@ -21,6 +21,7 @@ const bridge = {
   openText: (kind: string, ext: string, large = false): Promise<string | null> => ask('open-text', kind, ext, large),
   pickAsset: (kind: 'font' | 'image'): Promise<string | null> => ask('pick-asset', kind),
   copy: (t: string): Promise<void> => ask('copy', t),
+  installUpdate: (): Promise<void> => ask('install-update'),
   info: (): Promise<{ version: string; electron: string; dataDir: string }> => ask('info'),
 };
 export type Bridge = typeof bridge;

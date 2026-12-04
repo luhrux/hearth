@@ -45,5 +45,5 @@ describe('paths', () => {
 describe('credentials', () => {
   it('hides known formats', () => { for (const s of [`ghp_${'a'.repeat(36)}`, `sk-ant-${'b'.repeat(40)}`, 'AKIAABCDEFGHIJKLMNOP', 'STRIPE_SECRET_KEY=abcdefgh12345678', 'postgres://me:hunter22@db/x', 'Authorization: Bearer abcdefghijklmnop', '-----BEGIN RSA PRIVATE KEY-----\nabc\n-----END RSA PRIVATE KEY-----']) expect(redact(`x\n${s}\ny`), s).toContain('[hidden credential]'); });
   it('leaves ordinary code alone', () => { const code = 'const password = input.value;\nif (token === null) return;\nconst url = "http://localhost:3000/a";\nMAX_TOKENS = 4096\n'; expect(redact(code)).toBe(code); });
-  it('keeps secrets out of child processes', () => { process.env.MY_API_KEY = 'x'; process.env.OLLAMA_HOST = '0.0.0.0'; expect(safeEnv().MY_API_KEY).toBeUndefined(); expect(safeEnv().OLLAMA_HOST).toBeUndefined(); expect(Object.keys(safeEnv()).some((k) => k.toLowerCase() === 'systemroot')).toBe(true); });
+  it('keeps secrets out of child processes', () => { process.env.MY_API_KEY = 'x'; process.env.OLLAMA_HOST = '0.0.0.0'; expect(safeEnv().MY_API_KEY).toBeUndefined(); expect(safeEnv().OLLAMA_HOST).toBeUndefined(); expect(Object.keys(safeEnv()).some((k) => k.toLowerCase() === (WINDOWS ? 'systemroot' : 'path'))).toBe(true); });
 });

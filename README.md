@@ -59,6 +59,10 @@ Ollama and a model are offered at the first start, as on Windows, and need no ad
 - **Variables of MCP servers** can only be saved with a password store such as GNOME Keyring or KWallet.
 - **Reading aloud** needs Speech Dispatcher and a voice.
 
+### Updates
+
+From version 0.4.0 on, Hearth tells you when there is a new version, and installs it with two clicks under Settings, About. Conversations, settings and models stay. This works for the Windows installer and the AppImage. Portable copies and the packages for Linux open the download page instead.
+
 ### Windows, from the source
 
 Open PowerShell in this folder and run:
@@ -79,7 +83,7 @@ This installs what is missing, builds the app, installs it for your account and 
 
 ## Privacy and safety
 
-Conversations, files and hardware details stay on your computer. Hearth uses the internet only to download Ollama and models you chose, and for web searches and websites the assistant opens. You can switch that off, and the addresses are shown in the title bar.
+Conversations, files and hardware details stay on your computer. Hearth uses the internet only to download Ollama and models you chose, for web searches and websites the assistant opens, and to ask GitHub for a new version of Hearth once a day. You can switch that off, and the addresses are shown in the title bar.
 
 **Hearth is not a sandbox.** Programs it starts run with your own rights. Read [what it does and does not protect against](docs/SECURITY.md#what-it-does-not-protect-against) before you use it with important files. Local models also make more mistakes than the large cloud models, so check important results.
 

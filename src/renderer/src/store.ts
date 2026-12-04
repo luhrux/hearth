@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import type { BenchmarkResult, ModelReport, Recommendations } from '@shared/platform';
-import type { AppEvent, BenchProgress, ContextUsage, Conversation, FileChange, FoundMessage, Message, ModelInfo, PermissionRequest, ProcessInfo, Project, QuestionRequest, RuntimeStatus, Settings } from '@shared/types';
+import type { AppEvent, BenchProgress, ContextUsage, Conversation, FileChange, FoundMessage, Message, ModelInfo, PermissionRequest, ProcessInfo, Project, QuestionRequest, RuntimeStatus, Settings, UpdateStatus } from '@shared/types';
 import { api } from './api';
 import { bootLook, pauseCss } from './look';
 import type { ModelsTab } from './Models';
@@ -12,7 +12,7 @@ interface State {
   ready: boolean; settings: Settings | null; runtime: RuntimeStatus | null; models: ModelInfo[]; conversations: Conversation[]; projects: Project[]; search: string;
   current: Conversation | null; messages: Message[]; live: Live | null; activity: string; running: Record<string, string>; output: Record<string, string>;
   changes: FileChange[]; processes: ProcessInfo[]; usage: ContextUsage | null; permissions: PermissionRequest[]; questions: QuestionRequest[]; hosts: string[]; problem: string;
-  pulls: Record<string, Progress>; install: Progress | null; toasts: Toast[]; settingsTab: string | null; drafts: Record<string, string>;
+  pulls: Record<string, Progress>; install: Progress | null; update: UpdateStatus | null; toasts: Toast[]; settingsTab: string | null; drafts: Record<string, string>;
   view: 'chat' | 'models' | 'project'; modelsTab: ModelsTab; projectId: string | null; palette: boolean; find: string | null; jump: string | null; found: FoundMessage[]; archive: boolean; pausing: boolean;
   /** Side panels opened for a moment in a window that is too narrow to keep them open. */
   peek: { sidebar: boolean; panel: boolean };
@@ -20,7 +20,7 @@ interface State {
 }
 export const useStore = create<State>(() => ({
   ready: false, settings: null, runtime: null, models: [], conversations: [], projects: [], search: '', current: null, messages: [], live: null, activity: '', running: {}, output: {},
-  changes: [], processes: [], usage: null, permissions: [], questions: [], hosts: [], problem: '', pulls: {}, install: null, toasts: [], settingsTab: null, drafts: {},
+  changes: [], processes: [], usage: null, permissions: [], questions: [], hosts: [], problem: '', pulls: {}, install: null, update: null, toasts: [], settingsTab: null, drafts: {},
   view: 'chat', modelsTab: 'you', projectId: null, palette: false, find: null, jump: null, found: [], archive: false, pausing: false, peek: { sidebar: false, panel: false }, bench: null, benchDone: 0, advice: null,
 }));
 const set = useStore.setState; const get = useStore.getState;
@@ -76,6 +76,7 @@ function onEvent(e: AppEvent) {
     case 'runtime': set({ runtime: e.status }); if (e.status.state === 'running') void refreshModels(); break;
     case 'pull': set((s) => ({ pulls: { ...s.pulls, [e.model]: e } })); if (e.done) { void refreshModels(); if (!e.error) { toast(`${e.model} is ready.`); setTimeout(() => set((s) => { const pulls = { ...s.pulls }; delete pulls[e.model]; return { pulls }; }), 1500); } } break;
     case 'install': set({ install: e }); break;
+    case 'update': set({ update: e.status }); break;
     case 'benchmark': onBenchmark(e.progress, e.result, e.error); break;
     case 'error': if (mine) set({ problem: e.message }); else toast(e.message, 'error'); break;
     case 'mcp': window.dispatchEvent(new CustomEvent('mcp', { detail: e.servers })); break;
@@ -89,8 +90,8 @@ let started = false;
 export async function boot() {
   if (started) return; started = true;
   window.hearth.onEvent(onEvent);
-  const [settings, runtime] = await Promise.all([api.getSettings(), api.runtimeStatus(), bootLook()]);
-  set({ settings, runtime }); await Promise.all([refreshList(), refreshModels()]);
+  const [settings, runtime, update] = await Promise.all([api.getSettings(), api.runtimeStatus(), api.updateStatus(), bootLook()]);
+  set({ settings, runtime, update }); await Promise.all([refreshList(), refreshModels()]);
   void api.repairedSettings().then((l) => { if (l.length) toast(`Some settings were damaged by another program and are back to standard: ${l.join(', ')}. Your conversations are unchanged.`, 'error'); }).catch(() => undefined);
   if (settings.startWith === 'last' && get().conversations[0]) await open(get().conversations[0].id); set({ ready: true });
 }
