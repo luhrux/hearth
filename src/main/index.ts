@@ -99,7 +99,7 @@ function registerIpc(e: Engine) {
     if (e.db.conversations().some(isBusy)) throw new Error('The assistant is still working. Wait until it is finished, or stop it first.');
     const file = await e.updates.ready(); const { way } = e.updates.get(); if (quitting) return; quitting = true;
     await Promise.race([e.shutdown(), new Promise((r) => setTimeout(r, 12000))]).catch(() => undefined); stopCommandChecker();
-    try { await install(way, file); } catch (err) { dialog.showErrorBox('The update could not be installed', `${(err as Error).message}\n\nHearth opens again with the old version.`); app.relaunch(); }
+    try { await install(way, file); } catch (err) { console.error(err); dialog.showErrorBox('The update could not be installed', `${(err as Error).message}\n\nHearth opens again with the old version.`); app.relaunch(); }
     app.exit(0);
   });
   handle('info', () => ({ version: app.getVersion(), electron: process.versions.electron, dataDir: app.getPath('userData') }));
