@@ -18,7 +18,7 @@ export async function authorize(ctx: ToolContext, command: string, cwd: string, 
   const facts = await parseCommand(command);
   if (facts.errors.length && !facts.commands.length) return `PowerShell cannot read this command: ${facts.errors.slice(0, 2).join(' ')}`;
   const v = classifyCommand(command, facts, {
-    workspace: cwd, roots: ctx.roots, mode: ctx.conversation.mode, internet: ctx.services.settings().internet, created: ctx.state.created, downloads: ctx.state.downloads,
+    workspace: cwd, roots: ctx.roots, mode: ctx.conversation.mode, internet: ctx.services.settings().internet, created: ctx.state.created, downloads: ctx.state.downloads, dataDir: ctx.services.dataDir,
   });
   if (v.risk === 'blocked') { ctx.decisions.push('blocked'); return `Not allowed: ${v.reasons.join(' ')}`; }
   if (v.risk !== 'safe') {

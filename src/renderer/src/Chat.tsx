@@ -147,7 +147,7 @@ function Questions({ r }: { r: QuestionRequest }) {
   );
 }
 
-const IDEAS = [['Build something', 'Create a small Windows tool that shows my CPU and memory use in a clean window.'], ['Fix a project', 'Look at the project in my workspace, run its tests and fix what is broken.'], ['Make a website', 'Build a dark, modern portfolio website with React and TypeScript, and test it in the browser.'], ['Research', 'Research how Windows handles HDR on external monitors and write a short report with sources.']];
+const IDEAS = [['Build something', 'Create a small Windows tool that shows my CPU and memory use in a clean window.'], ['Fix a project', 'Look at the project in my workspace, run its tests and fix what is broken.'], ['Make a website', 'Build a dark, modern portfolio website with React and TypeScript, and test it in the browser.'], ['Research', 'Research how Windows handles HDR on external monitors and write a short report with sources.'], ['Help me buy a fursuit', 'Help me buy a fursuit. Ask me about my character, budget and country first, then find makers or finished suits that fit, and compare prices, waiting times, reviews and how to order safely. Do not order anything.']];
 
 /** Marks matches with the highlighting of the browser itself, so the text of the answers is never changed. */
 function Find({ scroller, text }: { scroller: React.RefObject<HTMLDivElement | null>; text: string }) {

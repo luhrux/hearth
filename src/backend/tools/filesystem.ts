@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { redact } from '../security/redact';
+import { isOwn, OWN } from '../security/own';
 import { isInside, isSensitive, isSystemPath, realPath, resolvePath } from '../security/paths';
 import { clip } from '../services/text';
 import { hashOf } from './history';
@@ -23,6 +24,8 @@ export async function access(ctx: ToolContext, input: unknown, need: 'read' | 'w
   try { p = resolvePath(input, ctx.conversation.workspace); } catch (e) { return { error: (e as Error).message }; }
   const inside = ctx.roots.some((r) => isInside(p, realPath(r)));
   const { mode } = ctx.conversation;
+  // Long outputs and attached files are the only things in Hearth's folder that are meant for the assistant.
+  if (isOwn(p, ctx.services.dataDir, ctx.roots) && !(need === 'read' && ctx.state.grantedFiles.has(key(p)))) { ctx.decisions.push('blocked'); return { error: `Not allowed: ${OWN}` }; }
   if (need === 'write') {
     if (mode === 'readonly') return { error: 'Read-only mode is on, so files cannot be changed. Tell the user what you would change.' };
     if (!inside && isSystemPath(p)) return { error: `${p} belongs to Windows or an installed program and is never changed.` };

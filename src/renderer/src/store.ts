@@ -91,5 +91,6 @@ export async function boot() {
   window.hearth.onEvent(onEvent);
   const [settings, runtime] = await Promise.all([api.getSettings(), api.runtimeStatus(), bootLook()]);
   set({ settings, runtime }); await Promise.all([refreshList(), refreshModels()]);
+  void api.repairedSettings().then((l) => { if (l.length) toast(`Some settings were damaged by another program and are back to standard: ${l.join(', ')}. Your conversations are unchanged.`, 'error'); }).catch(() => undefined);
   if (settings.startWith === 'last' && get().conversations[0]) await open(get().conversations[0].id); set({ ready: true });
 }

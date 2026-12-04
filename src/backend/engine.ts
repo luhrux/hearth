@@ -177,6 +177,8 @@ export class Engine {
 
   readonly api = {
     getSettings: async () => this.settings.get(),
+    /** Names of settings that were damaged and went back to their standard value at this start. */
+    repairedSettings: async () => this.settings.repaired,
     updateSettings: async (patch: Partial<Settings>) => {
       if (patch.extraFolders) patch.extraFolders = patch.extraFolders.map((f) => this.checkFolder(f));
       if (patch.workspaceRoot) { fs.mkdirSync(patch.workspaceRoot, { recursive: true }); patch.workspaceRoot = this.checkFolder(patch.workspaceRoot); }

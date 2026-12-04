@@ -1,7 +1,7 @@
 {
   "name": "hearth",
   "productName": "Hearth",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "A private AI assistant that runs on your own computer and does real work",
   "author": "Luhrux",
   "license": "MIT",

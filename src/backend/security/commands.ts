@@ -2,6 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import type { PermissionMode, Risk } from '@shared/types';
+import { isOwn, mentionsOwn, OWN, ownScripts } from './own';
 import { expand, isInside, isSensitive, realPath } from './paths';
 
 export interface CommandFacts {
@@ -121,7 +122,7 @@ const SAFE_TYPES = /^(system\.)?(math|string|char|int|int32|int64|double|decimal
 const RISKY_MEMBER = /^\.(delete|kill|terminate|downloadstring|downloadfile|downloaddata|uploadstring|uploadfile|uploaddata|uploadvalues|invokeverb|shellexecute|setaccesscontrol|sendmail|send|sendasync|postasync|putasync|invokescript|invokecommand|addscript|create|moveto|copyto|encrypt)$/i;
 const INLINE_RISK = /\b(rmtree|rmSync|unlinkSync|unlink|rmdir|os\.remove|removedirs|shutil\.move|child_process|subprocess|os\.system|winreg|ctypes|execSync|spawnSync|eval\(|exec\()/;
 
-export interface CommandContext { workspace: string; roots: string[]; mode: PermissionMode; internet: boolean; created: Set<string>; downloads: Set<string> }
+export interface CommandContext { workspace: string; roots: string[]; mode: PermissionMode; internet: boolean; created: Set<string>; downloads: Set<string>; /** The folder with Hearth's own data. */ dataDir?: string }
 
 const base = (n: string) => path.win32.basename(n).toLowerCase().replace(/\.(exe|cmd|bat|ps1)$/i, '');
 const DOCUMENT = /\.(html?|txt|md|pdf|png|jpe?g|gif|svg|webp|bmp|csv|json|xml|log|mp[34]|wav|ogg|docx|xlsx|pptx)$/i;
@@ -144,12 +145,24 @@ const installed = (p: string) => [process.env.ProgramFiles, process.env['Program
 
 const looksLikePath = (s: string) => /^(["']?)([a-z]:[\\/]|~([\\/]|$)|\\\\|\.\.([\\/]|$)|\$env:\w+|\$home|%\w+%)/i.test(s) || /[\\/]\.\.([\\/]|$)/.test(s);
 
+type Add = (risk: Risk, reason: string, rule?: string | null) => void;
+/** Keeps commands away from Hearth's own data and its running programs. */
+export function own(raw: string, f: CommandFacts, ctx: CommandContext, add: Add) {
+  const words = [...f.strings, ...f.redirects, ...f.commands.flatMap((c) => [c.name, ...c.args])].map((s) => s.replace(/^["']|["']$/g, '')).filter((s) => s && s.length < 400);
+  if (f.commands.some((c) => /^(stop-process|kill|spps|taskkill|pkill|killall)$/i.test(base(c.name)) && /\b(hearth|ollama)\b/i.test(c.args.join(' ')))) add('danger', 'It stops Hearth or the program that runs the AI models.');
+  if (!ctx.dataDir) return; const { dataDir } = ctx;
+  if (mentionsOwn(raw, dataDir) === 'exact' || words.some((w) => !/[\n*?|<>"]/.test(w) && isOwn(realPath(path.resolve(ctx.workspace, expand(w))), dataDir, ctx.roots))) add('blocked', OWN);
+  else if (mentionsOwn(raw, dataDir)) add('danger', "It seems to use Hearth's own data. That can break the app or delete your conversations.");
+  for (const s of ownScripts(words, ctx.workspace, dataDir)) add('danger', `The script ${s} works with Hearth's own data. That can break the app or delete your conversations.`);
+}
+
 export function classifyCommand(raw: string, f: CommandFacts, ctx: CommandContext): Verdict {
   const found: { risk: Risk; reason: string; rule: string | null }[] = [];
   const add = (risk: Risk, reason: string, rule: string | null = null) => { if (!found.some((x) => x.reason === reason)) found.push({ risk, reason, rule }); };
   const inRoots = (p: string) => { const r = realPath(path.resolve(ctx.workspace, expand(p))); return ctx.roots.some((root) => isInside(r, realPath(root))); };
   let readOnly = f.redirects.every((r) => /^\$null$/i.test(r)) && !f.members.some((m) => !SAFE_TYPES.test(m) && RISKY_MEMBER.test(m));
 
+  own(raw, f, ctx, add);
   if (f.errors.length) add('ask', `PowerShell cannot fully read this command: ${f.errors[0]}`);
   const commands = [...f.commands];
   for (const c of commands) {

@@ -19,15 +19,22 @@ export const defaults = (dataDir: string): Settings => ({
 /** Settings from, in rising priority: defaults, environment.json written by the install scripts, and the database. */
 export class SettingsStore {
   private current: Settings;
+  /** Settings that were damaged or not allowed when the app started, and went back to their standard value. */
+  readonly repaired: string[] = [];
   constructor(private db: Database, readonly dataDir: string) {
     let fromScripts: Partial<Settings> = {};
     try { fromScripts = JSON.parse(fs.readFileSync(path.join(dataDir, 'environment.json'), 'utf8')); } catch { /* optional file */ }
     const base = defaults(dataDir);
-    const known = Object.fromEntries(Object.entries(fromScripts).filter(([k, v]) => k in base && v));
-    this.current = { ...base, ...known, ...db.readSettings() };
+    this.current = base;
+    // Another program may have written to these places, so every value is checked again like one that was typed in.
+    for (const source of [Object.fromEntries(Object.entries(fromScripts ?? {}).filter(([, v]) => v)), db.readSettings()]) for (const [k, v] of Object.entries(source)) {
+      if (!(k in base)) continue; let good: Partial<Settings> = {};
+      try { good = this.clean({ [k]: v }); } catch { /* not allowed */ }
+      if (k in good) this.current = { ...this.current, ...good }; else this.repaired.push(k);
+    }
   }
   get(): Settings { return this.current; }
-  update(patch: Partial<Settings>): Settings {
+  private clean(patch: Partial<Settings>): Partial<Settings> {
     const base = defaults(this.dataDir);
     const clean = Object.fromEntries(Object.entries(patch).filter(([k, v]) => k in base && typeof v === typeof (base as any)[k])) as Partial<Settings>;
     const clamp = (k: 'numCtx' | 'maxSteps' | 'maxMinutes' | 'commandTimeoutSec' | 'temperature' | 'topP' | 'maxOutput' | 'contextBudget' | 'keepAliveMin' | 'topK' | 'gpuLayers', lo: number, hi: number) => { if (clean[k] !== undefined) clean[k] = Math.min(hi, Math.max(lo, Number.isFinite(clean[k]) ? Number(clean[k]) : lo)); };
@@ -36,12 +43,17 @@ export class SettingsStore {
     if (clean.toolRules) clean.toolRules = cleanRules(clean.toolRules);
     if (clean.shortcuts) clean.shortcuts = Object.fromEntries(Object.entries(clean.shortcuts).filter(([k, v]) => /^[\w-]{1,40}$/.test(k) && typeof v === 'string' && v.length < 40).slice(0, 100));
     if (clean.startWith && !['new', 'last'].includes(clean.startWith)) delete clean.startWith;
+    if (clean.mode && !['ask', 'auto', 'readonly'].includes(clean.mode)) delete clean.mode;
+    if (clean.extraFolders && !(Array.isArray(clean.extraFolders) && clean.extraFolders.every((x) => typeof x === 'string'))) delete clean.extraFolders;
     if (clean.serverUrl) { clean.serverUrl = clean.serverUrl.trim(); if (!isLoopback(clean.serverUrl)) throw new Error('The model server must be on this computer (127.0.0.1 or localhost).'); }
     for (const k of ['imageUrl', 'speechUrl'] as const) if (clean[k]) { clean[k] = clean[k].trim(); if (!isLoopback(clean[k])) throw new Error('Pictures and speech only use programs on this computer (127.0.0.1 or localhost).'); }
     if (clean.imageApi && !['openai', 'webui'].includes(clean.imageApi)) delete clean.imageApi;
     if (clean.voiceRate !== undefined) clean.voiceRate = Math.min(2, Math.max(0.5, Number(clean.voiceRate) || 1));
     if (clean.ollamaUrl && !isLoopback(clean.ollamaUrl)) throw new Error('The Ollama address must be on this computer (127.0.0.1 or localhost).');
-    this.db.writeSettings(clean);
+    return clean;
+  }
+  update(patch: Partial<Settings>): Settings {
+    const clean = this.clean(patch); this.db.writeSettings(clean);
     this.current = { ...this.current, ...clean };
     return this.current;
   }

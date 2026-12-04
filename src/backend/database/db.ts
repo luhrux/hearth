@@ -35,17 +35,19 @@ ALTER TABLE projects ADD COLUMN settings TEXT NOT NULL DEFAULT '{}';
 
 type Row = Record<string, any>;
 const now = () => Date.now();
+/** One damaged value must not make everything else unreadable. */
+const json = <T>(text: string, or: T): T => { try { return (JSON.parse(text) as T) ?? or; } catch { return or; } };
 
 const toConversation = (r: Row): Conversation => ({
   id: r.id, title: r.title, projectId: r.project_id, favorite: !!r.favorite, workspace: r.workspace, model: r.model, mode: r.mode, status: r.status,
-  plan: JSON.parse(r.plan), summary: r.summary, summaryUpTo: r.summary_up_to, inputTokens: r.input_tokens, outputTokens: r.output_tokens, createdAt: r.created_at, updatedAt: r.updated_at, archived: !!r.archived, parentId: r.parent_id,
+  plan: json(r.plan, []), summary: r.summary, summaryUpTo: r.summary_up_to, inputTokens: r.input_tokens, outputTokens: r.output_tokens, createdAt: r.created_at, updatedAt: r.updated_at, archived: !!r.archived, parentId: r.parent_id,
 });
 const toMessage = (r: Row): Message => ({
-  id: r.id, conversationId: r.conversation_id, seq: r.seq, role: r.role, content: r.content, thinking: r.thinking, toolCalls: JSON.parse(r.tool_calls),
-  toolCallId: r.tool_call_id, toolName: r.tool_name, attachments: JSON.parse(r.attachments), meta: JSON.parse(r.meta), pruned: !!r.pruned, createdAt: r.created_at,
+  id: r.id, conversationId: r.conversation_id, seq: r.seq, role: r.role, content: r.content, thinking: r.thinking, toolCalls: json(r.tool_calls, []),
+  toolCallId: r.tool_call_id, toolName: r.tool_name, attachments: json(r.attachments, []), meta: json(r.meta, {}), pruned: !!r.pruned, createdAt: r.created_at,
 });
 const toMemory = (r: Row): Memory => ({ id: r.id, category: r.category, projectId: r.project_id, content: r.content, createdAt: r.created_at, updatedAt: r.updated_at });
-const toProject = (r: Row): Project => ({ id: r.id, name: r.name, path: r.path, instructions: r.instructions, createdAt: r.created_at, settings: { mode: null, model: null, toolRules: {}, ...JSON.parse(r.settings) } });
+const toProject = (r: Row): Project => ({ id: r.id, name: r.name, path: r.path, instructions: r.instructions, createdAt: r.created_at, settings: { mode: null, model: null, toolRules: {}, ...json(r.settings, {}) } });
 export type StoredChange = FileChange & { backup: string | null; afterHash: string | null };
 const toChange = (r: Row): StoredChange => ({
   id: r.id, conversationId: r.conversation_id, path: r.path, kind: r.kind, added: r.added, removed: r.removed, createdAt: r.created_at, reverted: !!r.reverted, backup: r.backup, afterHash: r.after_hash,
@@ -70,7 +72,8 @@ export class Database {
   private run(sql: string, ...p: SQLInputValue[]) { return this.db.prepare(sql).run(...p); }
 
   // Settings
-  readSettings(): Partial<Settings> { return Object.fromEntries(this.all('SELECT * FROM settings').map((r) => [r.key, JSON.parse(r.value)])); }
+  /** Values that cannot be read are undefined. */
+  readSettings(): Record<string, unknown> { return Object.fromEntries(this.all('SELECT * FROM settings').map((r) => [r.key, json<unknown>(r.value, undefined)])); }
   writeSettings(patch: Partial<Settings>) {
     this.tx(() => { for (const [k, v] of Object.entries(patch)) if (v !== undefined) this.run('INSERT INTO settings VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value', k, JSON.stringify(v)); });
   }
@@ -206,15 +209,15 @@ export class Database {
   markReverted(id: string) { this.run('UPDATE file_changes SET reverted = 1 WHERE id = ?', id); }
 
   // Benchmarks
-  benchmarks(): BenchmarkResult[] { return this.all('SELECT result FROM benchmarks ORDER BY created_at DESC').map((r) => JSON.parse(r.result)); }
+  benchmarks(): BenchmarkResult[] { return this.all('SELECT result FROM benchmarks ORDER BY created_at DESC').map((r) => json<BenchmarkResult | null>(r.result, null)).filter((x) => x !== null); }
   saveBenchmark(b: BenchmarkResult) { this.run('INSERT INTO benchmarks VALUES (?, ?, ?, ?)', b.id, b.model, b.createdAt, JSON.stringify(b)); }
   deleteBenchmark(id: string) { this.run('DELETE FROM benchmarks WHERE id = ?', id); }
 
   // Extensions
-  mcpServers(): McpServerConfig[] { return this.all('SELECT * FROM mcp_servers').map((r) => JSON.parse(r.config)); }
+  mcpServers(): McpServerConfig[] { return this.all('SELECT * FROM mcp_servers').map((r) => json<McpServerConfig | null>(r.config, null)).filter((x) => x !== null); }
   saveMcpServer(c: McpServerConfig) { this.run('INSERT INTO mcp_servers VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET config = excluded.config', c.id, JSON.stringify(c)); }
   deleteMcpServer(id: string) { this.run('DELETE FROM mcp_servers WHERE id = ?', id); }
-  customTools(): CustomTool[] { return this.all('SELECT * FROM custom_tools').map((r) => JSON.parse(r.config)); }
+  customTools(): CustomTool[] { return this.all('SELECT * FROM custom_tools').map((r) => json<CustomTool | null>(r.config, null)).filter((x) => x !== null); }
   saveCustomTool(c: CustomTool) { this.run('INSERT INTO custom_tools VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET config = excluded.config', c.id, JSON.stringify(c)); }
   deleteCustomTool(id: string) { this.run('DELETE FROM custom_tools WHERE id = ?', id); }
 }

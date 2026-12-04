@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.1
+
+- Hearth starts even when another program has damaged its settings. Damaged or forbidden values go back to standard, and a message says which ones.
+- The assistant can no longer read or change the data of Hearth itself, and asks before it starts a script that works with it.
+- The stored address of the AI server is checked at every start, so it can never be opened to the network.
+- A new start card helps with buying a fursuit.
+
 ## 0.2.0
 
 ### New
