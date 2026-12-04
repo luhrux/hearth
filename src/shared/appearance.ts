@@ -29,7 +29,7 @@ export interface Theme extends Record<RangeKey, number> {
 
 export const SIDEBAR_SECTIONS = { favorites: 'Favorites', projects: 'Projects', conversations: 'Conversations' } as const;
 export const PANEL_SECTIONS = { task: 'Current task', plan: 'Plan', files: 'Files', processes: 'Background programs', context: 'Context', hardware: 'Computer' } as const;
-export const COMPOSER_ITEMS = { attach: 'Attach files', mode: 'Permissions', model: 'Model', thinking: 'Thinking', context: 'Context meter' } as const;
+export const COMPOSER_ITEMS = { attach: 'Attach files', mode: 'Permissions', model: 'Model', thinking: 'Thinking', mic: 'Dictate', context: 'Context meter' } as const;
 export const HEADER_ITEMS = { workspace: 'Folder', find: 'Find in conversation', model: 'Model', panel: 'Activity' } as const;
 export interface Arranged { order: string[]; hidden: string[] }
 export interface Layout {

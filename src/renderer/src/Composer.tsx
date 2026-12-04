@@ -1,10 +1,19 @@
-import { ArrowUp, Brain, CircleAlert, File as FileIcon, Paperclip, Square, X } from 'lucide-react';
+import { ArrowUp, Brain, CircleAlert, File as FileIcon, Loader2, Mic as MicIcon, Paperclip, Square, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { isBusy } from '@shared/types';
 import { api, baseName, native, tokens } from './api';
 import { useLayout } from './look';
 import { chooseModel, ModelMenu, ModeMenu } from './Menus';
+import { cancelMic, startMic, stopMic, useMic } from './speech';
 import { attempt, newChat, reportOf, saveSettings, showModels, toast, useStore } from './store';
+
+/** Records until it is clicked again, then writes down what was said. Nothing is sent by itself. */
+function Mic({ add }: { add: (t: string) => void }) {
+  const { state, since } = useMic(); const [, tick] = useState(0); useEffect(() => { if (state !== 'on') return; const t = setInterval(() => tick((n) => n + 1), 500); return () => clearInterval(t); }, [state]); useEffect(() => cancelMic, []);
+  if (state === 'writing') return <span className="ghost still"><Loader2 size={15} className="spin" />Writing it down</span>;
+  if (state === 'on') { const s = Math.floor((Date.now() - since) / 1000); return <><button className="ghost rec num" aria-label="Finish dictation" title="Finish and write it down" onClick={() => void attempt(stopMic).then((t) => { if (t) add(t); else if (t === '') toast('No speech was recognized.'); })}><Square size={11} fill="currentColor" />{Math.floor(s / 60)}:{String(s % 60).padStart(2, '0')}</button><button className="ghost" aria-label="Cancel dictation" title="Cancel dictation" onClick={cancelMic}><X size={14} /></button></>; }
+  return <button className="ghost" aria-label="Dictate" title="Dictate" onClick={() => void attempt(startMic)}><MicIcon size={15} /></button>;
+}
 
 export function Composer() {
   const s = useStore(); const { current: c, settings, usage, models, runtime, advice } = s; const layout = useLayout().composer; const [quiet, setQuiet] = useState(''); const key = c?.id ?? 'new'; const text = useStore((s) => s.drafts[key] ?? ''); const setText = (v: string) => useStore.setState((s) => ({ drafts: { ...s.drafts, [key]: v } }));
@@ -39,6 +48,7 @@ export function Composer() {
   const items: Record<string, ReactNode> = {
     attach: <button key="attach" className="ghost" aria-label="Attach files" title="Attach files" onClick={async () => add(await native.pickFiles())}><Paperclip size={16} /></button>, mode: <ModeMenu key="mode" />, model: <ModelMenu key="model" />,
     thinking: thinks && <button key="thinking" className={`ghost ${settings?.thinking ? 'on' : ''}`} aria-pressed={!!settings?.thinking} aria-label="Think first" title={settings?.thinking ? 'The model thinks before it answers. Click for quicker answers.' : 'The model answers right away. Click for better results on hard tasks.'} onClick={() => void saveSettings({ thinking: !settings?.thinking })}><Brain size={15} /></button>,
+    mic: settings?.speechUrl && <Mic key="mic" add={(t) => { const now = useStore.getState().drafts[key] ?? ''; setText(now.trim() ? `${now.trimEnd()} ${t}` : t); area.current?.focus(); }} />,
     context: usage && <span key="context" className="ghost still num" title={`${usage.used.toLocaleString()} of ${usage.limit.toLocaleString()} tokens in use. Older messages are shortened automatically above ${usage.budget.toLocaleString()}.`}>
       <svg className="ring" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.500" stroke="var(--line2)" /><circle cx="10" cy="10" r="7.500" stroke={ratio > 0.8 ? 'var(--warn)' : 'var(--accent)'} strokeDasharray={`${Math.min(1, ratio) * 47.1} 47.1`} /></svg>{tokens(usage.used)}</span>,
   };

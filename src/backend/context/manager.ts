@@ -22,7 +22,15 @@ export type Summarize = (prompt: string) => Promise<string>;
 export class ContextManager {
   /** Real tokens per estimated token, learned from what the runtime reports for each model. */
   private ratio = new Map<string, number>();
-  constructor(private db: Database) {}
+  constructor(private db: Database, private shrink: (b: Buffer) => Buffer = (b) => b) {}
+  private small = new Map<string, string>();
+  /** Pictures go to the model as base64 text. Made smaller once, then kept, because every step sends them again. */
+  private picture(file: string): string[] {
+    try {
+      const k = `${file}|${fs.statSync(file).mtimeMs}`; let v = this.small.get(k); if (v === undefined) { v = this.shrink(fs.readFileSync(file)).toString('base64'); if (this.small.size > 12) this.small.clear(); this.small.set(k, v); }
+      return [v];
+    } catch { return []; }
+  }
 
   estimate(text: string, model: string) { return Math.ceil((text.length / 3.6) * (this.ratio.get(model) ?? 1)); }
   calibrate(model: string, estimated: number, actual: number) {
@@ -40,15 +48,21 @@ export class ContextManager {
       const calls = m.toolCalls.map((c) => ({ id: c.id, function: { name: c.name, arguments: m.pruned ? shorten(c.args) : c.args } }));
       return { role: 'assistant', content: m.content, ...(keepThinking && !m.pruned && m.thinking ? { thinking: m.thinking } : {}), ...(calls.length ? { tool_calls: calls } : {}) };
     }
-    const images = m.attachments.filter((a) => a.kind === 'image').flatMap((a) => { try { return [fs.readFileSync(a.path).toString('base64')]; } catch { return []; } });
-    return { role: 'user', content: clip(`${m.meta.context ? `${m.meta.context}\n\n` : ''}${m.content}`, maxChars), ...(images.length && !m.pruned ? { images } : {}) };
+    const images = m.pruned ? [] : m.attachments.filter((a) => a.kind === 'image').flatMap((a) => this.picture(a.path));
+    return { role: 'user', content: clip(`${m.meta.context ? `${m.meta.context}\n\n` : ''}${m.content}`, maxChars), ...(images.length ? { images } : {}) };
   }
 
   build(c: Conversation, system: string, toolsJson: string, b: Budget, model: string): Built {
     const all = this.db.messages(c.id, c.summaryUpTo);
     const lastUser = all.findLastIndex((m) => m.role === 'user' && !m.meta.hidden);
     const maxChars = Math.floor(b.budget * 0.4 * 3.6);
-    const rendered = all.map((m, i) => this.render(m, i > lastUser, maxChars));
+    const rendered: ChatMessage[] = []; let shown: { images: string[]; names: string[] } = { images: [], names: [] };
+    all.forEach((m, i) => {
+      rendered.push(this.render(m, i > lastUser, maxChars));
+      // Results of tools are only text, so their pictures follow in a message of their own once all results are there.
+      if (m.role === 'tool' && !m.pruned) for (const a of m.attachments) { const p = a.kind === 'image' ? this.picture(a.path) : []; if (p.length) { shown.images.push(...p); shown.names.push(a.name); } }
+      if (shown.images.length && all[i + 1]?.role !== 'tool') { rendered.push({ role: 'user', content: `[Pictures from the tools above: ${shown.names.join(', ')}]`, images: shown.images }); shown = { images: [], names: [] }; }
+    });
     const summary = c.summary ? `Summary of the earlier part of this conversation, which is no longer shown:\n${c.summary}` : '';
     const messages: ChatMessage[] = [{ role: 'system', content: system }, ...(summary ? [{ role: 'user', content: summary }] : []), ...rendered];
     const est = (s: string) => this.estimate(s, model);

@@ -22,23 +22,25 @@ import { isSystemPath, realPath } from './security/paths';
 import { AppearanceStore } from './services/appearance';
 import { HardwareService } from './services/hardware';
 import { ProjectIndex } from './services/projectindex';
+import { testMedia, transcribe } from './services/media';
 import { cleanRules, SettingsStore } from './services/settings';
 import { exportJson, exportMarkdown, importConversations, storageParts } from './services/transfer';
 import { BrowserService, browserTools } from './tools/browser';
 import { customTool, validateCustomTool } from './tools/custom';
 import { dataTools } from './tools/data';
+import { DOCUMENTS, documentTools } from './tools/documents';
 import { filesystemTools } from './tools/filesystem';
 import { FileHistory, publicChange } from './tools/history';
 import { metaTools } from './tools/meta';
 import { ProcessManager } from './tools/processes';
 import { shellTools } from './tools/shell';
-import { newSession, type Services, type SessionState, type Tool } from './tools/types';
+import { newSession, type Host, type Services, type SessionState, type Tool } from './tools/types';
 import { webTools } from './tools/web';
 
-export const BUILT_IN: Tool[] = [...filesystemTools, ...shellTools, ...webTools, ...browserTools, ...dataTools, ...metaTools];
+export const BUILT_IN: Tool[] = [...filesystemTools, ...shellTools, ...webTools, ...browserTools, ...dataTools, ...documentTools, ...metaTools];
 const IMAGES = /\.(png|jpe?g|webp|gif|bmp)$/i;
 
-export interface EngineOptions { dataDir: string; trash: (p: string) => Promise<void>; emit: (e: AppEvent) => void }
+export interface EngineOptions { dataDir: string; trash: (p: string) => Promise<void>; emit: (e: AppEvent) => void; host?: Host }
 
 /** The whole assistant without any window. The app and the tests both use it through `api`. */
 export class Engine {
@@ -58,9 +60,10 @@ export class Engine {
     this.client = new OllamaClient(get);
     this.appearance = new AppearanceStore(o.dataDir); const log = path.join(o.dataDir, 'logs', 'ollama.log'); this.runtime = new OllamaRuntime(get, this.client, emit, log);
     this.models = new ModelHub(this.client, new OpenAiClient(get)); this.hardware = new HardwareService(get, log);
-    this.mcp = new McpManager(this.db, emit);
-    this.context = new ContextManager(this.db);
+    this.mcp = new McpManager(this.db, emit, o.host);
+    this.context = new ContextManager(this.db, o.host?.shrink);
     this.services = {
+      host: o.host ?? {},
       db: this.db, broker: new Broker(emit), memory: new MemoryStore(this.db), browser: new BrowserService(get), processes: new ProcessManager(emit, () => this.pythonPath()),
       index: new ProjectIndex(path.join(o.dataDir, 'index.db')), history: new FileHistory(this.db, path.join(o.dataDir, 'backups'), emit, o.trash), settings: get, emit, dataDir: o.dataDir, trash: o.trash,
     };
@@ -165,7 +168,7 @@ export class Engine {
     return files.slice(0, 20).map((f) => {
       const p = realPath(f); const st = fs.statSync(p); if (!st.isFile()) throw new Error(`${path.basename(f)} is not a file.`);
       const head = Buffer.alloc(Math.min(8000, st.size)); const fd = fs.openSync(p, 'r'); try { fs.readSync(fd, head, 0, head.length, 0); } finally { fs.closeSync(fd); }
-      const kind: Attachment['kind'] = IMAGES.test(p) ? 'image' : /\.pdf$/i.test(p) ? 'document' : head.includes(0) ? 'other' : 'text';
+      const kind: Attachment['kind'] = IMAGES.test(p) ? 'image' : DOCUMENTS.test(p) ? 'document' : head.includes(0) ? 'other' : 'text';
       if (kind === 'image' && st.size > 15 * 1048576) throw new Error(`${path.basename(p)} is larger than 15 MB.`);
       this.state(id).grantedFiles.add(p.toLowerCase());
       return { name: path.basename(p), path: p, kind, size: st.size };
@@ -282,6 +285,15 @@ export class Engine {
     answerPermission: async (id: string, a: PermissionAnswer) => this.services.broker.answerPermission(id, a),
     answerQuestions: async (id: string, answers: string[]) => this.services.broker.answerQuestions(id, answers),
     revertChange: async (id: string) => { const c = await this.services.history.revert(id); this.state(c.conversationId).seen.delete(c.path.toLowerCase()); return c; },
+    /** A picture of a message for the chat. Only files that belong to a message can be shown. */
+    messagePicture: async (conversationId: string, messageId: string, index: number) => {
+      const a = this.db.messages(conversationId).find((m) => m.id === messageId)?.attachments[index]; if (a?.kind !== 'image' || !fs.existsSync(a.path) || fs.statSync(a.path).size > 40 * 1048576) return null;
+      const b = (this.o.host?.shrink ?? ((x: Buffer) => x))(fs.readFileSync(a.path)); const type = b.subarray(0, 4).toString('hex') === '89504e47' ? 'png' : b.subarray(0, 3).toString('hex') === 'ffd8ff' ? 'jpeg' : b.subarray(8, 12).toString('latin1') === 'WEBP' ? 'webp' : b.subarray(0, 4).toString('latin1') === 'GIF8' ? 'gif' : null;
+      return type && `data:image/${type};base64,${b.toString('base64')}`;
+    },
+    testMedia: async (which: 'image' | 'speech') => testMedia(this.settings.get(), which === 'image' ? 'image' : 'speech'),
+    /** A recording from the microphone, as WAV. It is not stored. */
+    transcribe: async (wav: string) => { if (typeof wav !== 'string' || wav.length > 100 * 1048576) throw new Error('This recording is too long.'); return transcribe(this.settings.get(), Buffer.from(wav, 'base64'), 'recording.wav'); },
     changeDiff: async (id: string) => this.services.history.diff(id),
     stopProcess: async (id: string) => this.services.processes.stop(id),
 
@@ -309,7 +321,7 @@ export class Engine {
     restartRuntime: async () => this.runtime.restart(),
     installRuntime: async () => {
       this.installing = new AbortController(); const target = path.join(this.o.dataDir, 'runtime', 'ollama');
-      await this.runtime.install(target, this.installing.signal); this.settings.update({ ollamaExe: path.join(target, 'ollama.exe') }); return this.runtime.start();
+      await this.runtime.install(target, this.installing.signal, (await this.hardware.report()).gpus.some((g) => g.vendor === 'AMD' && g.kind !== 'integrated')); this.settings.update({ ollamaExe: path.join(target, 'ollama.exe') }); return this.runtime.start();
     },
     cancelInstall: async () => this.installing?.abort(),
     hardware: async (): Promise<HardwareStatus> => this.hardware.live(this.runtime.get().state === 'running' ? await this.client.loaded().catch(() => []) : []),

@@ -46,29 +46,33 @@ $have = $null
 if (Test-Path $OllamaExe) { $marker = Join-Path $OllamaDir '.version'; if (Test-Path $marker) { $have = (Get-Content $marker -Raw).Trim() } }
 if ($have -ne $OllamaVersion) {
   New-Item -ItemType Directory -Force $DownloadDir | Out-Null
-  $name = 'ollama-windows-amd64.zip'
+  $names = @('ollama-windows-amd64.zip')
+  # Graphics cards from AMD need an extra part.
+  if (Get-CimInstance Win32_VideoController | Where-Object { $_.PNPDeviceID -match 'VEN_1002' -and $_.Name -match 'RX|Pro|VII' }) { $names += 'ollama-windows-amd64-rocm.zip' }
   $base = "https://github.com/ollama/ollama/releases/download/$OllamaVersion"
   $sums = Join-Path $DownloadDir 'sha256sum.txt'
   Invoke-Native 'curl.exe' @('-fsSL', '-o', $sums, "$base/sha256sum.txt")
-  $line = Get-Content $sums | Where-Object { $_ -match [regex]::Escape($name) + '$' } | Select-Object -First 1
-  if (-not $line) { throw 'The official checksum list does not mention the Windows build.' }
-  $want = $line.Split(' ')[0].ToLower()
-  $zip = Join-Path $DownloadDir $name
-  if (-not (Test-Path $zip) -or (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower() -ne $want) {
-    Write-Host '  Downloading about 1.6 GB'
-    Invoke-Native 'curl.exe' @('-fL', '--retry', '5', '-sS', '-o', $zip, "$base/$name")
-  }
-  if ((Get-FileHash $zip -Algorithm SHA256).Hash.ToLower() -ne $want) { throw 'The Ollama download does not match its official checksum.' }
-  Write-Ok 'Checksum matches the official release'
   $new = "$OllamaDir.new"
   if (Test-Path $new) { Remove-Item $new -Recurse -Force }
   New-Item -ItemType Directory -Force $new | Out-Null
-  Invoke-Native "$env:SystemRoot\System32\tar.exe" @('-xf', $zip, '-C', $new)
+  foreach ($name in $names) {
+    $line = Get-Content $sums | Where-Object { $_ -match ('/' + [regex]::Escape($name) + '$') } | Select-Object -First 1
+    if (-not $line) { throw "The official checksum list does not mention $name." }
+    $want = $line.Split(' ')[0].ToLower()
+    $zip = Join-Path $DownloadDir $name
+    if (-not (Test-Path $zip) -or (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower() -ne $want) {
+      Write-Host "  Downloading $name"
+      Invoke-Native 'curl.exe' @('-fL', '--retry', '5', '-sS', '-o', $zip, "$base/$name")
+    }
+    if ((Get-FileHash $zip -Algorithm SHA256).Hash.ToLower() -ne $want) { throw 'The Ollama download does not match its official checksum.' }
+    Write-Ok "$name matches the official checksum"
+    Invoke-Native "$env:SystemRoot\System32\tar.exe" @('-xf', $zip, '-C', $new)
+    Remove-Item $zip -Force
+  }
   if (-not (Test-Path "$new\ollama.exe")) { throw 'ollama.exe is missing from the download.' }
   Set-Content "$new\.version" $OllamaVersion -Encoding ascii
   if (Test-Path $OllamaDir) { Remove-Item $OllamaDir -Recurse -Force }
   Move-Item $new $OllamaDir
-  Remove-Item $zip -Force
 }
 Write-Ok "Ollama at $OllamaExe"
 

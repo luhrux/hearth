@@ -7,7 +7,17 @@ import type { ProcessManager } from './processes';
 import type { FileHistory } from './history';
 import type { ProjectIndex } from '../services/projectindex';
 
+/** What only the desktop app can do. The tests run without it. */
+export interface Host {
+  /** Turns a page without scripts into a PDF. */
+  pdf?: (html: string) => Promise<Buffer>;
+  /** Makes a large picture smaller, because the model does not see more in it and it fills the context. */
+  shrink?: (picture: Buffer) => Buffer;
+  /** Encrypts with the Windows account, so nobody else can read it. */
+  seal?: (text: string) => string; unseal?: (sealed: string) => string;
+}
 export interface Services {
+  host: Host;
   db: Database; broker: Broker; memory: MemoryStore; browser: BrowserService; processes: ProcessManager; history: FileHistory; index: ProjectIndex;
   settings: () => Settings; emit: (e: AppEvent) => void; dataDir: string;
   /** Moves a file or folder to the Windows recycle bin. */
@@ -24,13 +34,13 @@ export interface SessionState {
 }
 export const newSession = (): SessionState => ({ seen: new Map(), created: new Set(), downloads: new Set(), hosts: new Set(), unverified: new Set(), grantedFiles: new Set() });
 
-export interface ToolContext { services: Services; conversation: Conversation; state: SessionState; signal: AbortSignal; callId: string; roots: string[]; onOutput: (chunk: string) => void; decisions: string[] }
-export interface ToolResult { ok: boolean; content: string; summary?: string }
+export interface ToolContext { services: Services; conversation: Conversation; state: SessionState; signal: AbortSignal; callId: string; roots: string[]; /** Whether the model can look at pictures. */ sees: boolean; onOutput: (chunk: string) => void; decisions: string[] }
+export interface ToolResult { ok: boolean; content: string; summary?: string; /** Picture files the model should see. */ images?: string[] }
 export interface Tool {
   name: string; description: string; parameters: JsonSchema;
   /** Short text for the interface, such as "Read src/app.ts". */
   title: (args: any) => string;
-  readOnly?: boolean; hidden?: (s: Settings, c?: Conversation) => boolean;
+  readOnly?: boolean; /** Only offered to models with this ability. */ needs?: 'vision'; hidden?: (s: Settings, c?: Conversation) => boolean;
   run: (args: any, ctx: ToolContext) => Promise<ToolResult>;
 }
 export interface JsonSchema { type: string; properties?: Record<string, any>; required?: string[]; items?: any; enum?: string[]; description?: string; [k: string]: unknown }

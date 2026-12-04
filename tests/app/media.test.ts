@@ -1,0 +1,49 @@
+// PDF files, pictures in the chat, reading aloud and dictation in the real window, with scripted services.
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { _electron, type ElectronApplication, type Page } from 'playwright';
+import { afterAll, beforeAll, expect, it } from 'vitest';
+import { readDocument } from '../../src/backend/documents/read';
+import { Engine } from '../../src/backend/engine';
+import { call, fakeOllama, tmp } from '../unit/helpers';
+
+const shots = path.resolve('logs/shots'); const workspace = tmp('hearth-ui-ws-'); const dataDir = tmp('hearth-ui-'); const errors: string[] = []; const heard: number[] = [];
+let app: ElectronApplication; let page: Page; let fake: Awaited<ReturnType<typeof fakeOllama>>; let speech: http.Server;
+const shot = (n: string) => page.screenshot({ animations: 'disabled', path: path.join(shots, `${n}.png`) });
+const REPORT = `# Quarterly report\n\nSales grew by **12 percent**. See [the source](https://example.com).\n\n| Month | Sales |\n| --- | ---: |\n| April | 1,200 |\n| May | 1,344 |\n\n1. First point\n2. Second point\n\n![Our logo](logo.png)\n\n\`\`\`\nnpm test\n\`\`\`\n`;
+
+beforeAll(async () => {
+  fs.mkdirSync(shots, { recursive: true }); fs.copyFileSync('build-resources/icon.png', path.join(workspace, 'logo.png'));
+  fake = await fakeOllama([call('create_document', { path: 'report.pdf', content: REPORT }), call('view_image', { path: 'logo.png' }), { content: 'I wrote **report.pdf** and looked at the logo.' }], ['completion', 'tools', 'vision']);
+  speech = http.createServer((q, r) => { let n = 0; q.on('data', (d) => (n += d.length)); q.on('end', () => { heard.push(n); r.setHeader('content-type', 'application/json'); r.end(JSON.stringify({ text: 'Please add a chart.' })); }); }); await new Promise<void>((x) => speech.listen(0, '127.0.0.1', x));
+  const e = new Engine({ dataDir, emit: () => undefined, trash: async () => undefined }); e.settings.update({ ollamaUrl: fake.url, model: 'fake:1b', workspaceRoot: workspace, setupDone: true, userName: 'Alex', speechUrl: `http://127.0.0.1:${(speech.address() as any).port}` });
+  await e.api.saveMcp({ name: 'Notes', transport: 'stdio', command: 'x.exe', args: [], env: { NOTES_KEY: 'plain-secret-value' }, url: '', enabled: false, approvedTools: [] }); await e.shutdown();
+  const env = Object.fromEntries(Object.entries({ ...process.env, HEARTH_DATA_DIR: dataDir }).filter(([k, v]) => v !== undefined && k !== 'ELECTRON_RUN_AS_NODE')) as Record<string, string>;
+  const flags = ['--use-fake-device-for-media-stream']; app = await _electron.launch(process.env.HEARTH_EXE ? { executablePath: process.env.HEARTH_EXE, args: flags, env } : { args: ['.', ...flags], env }); page = await app.firstWindow(); page.setDefaultTimeout(20000); page.on('pageerror', (x) => errors.push(x.message)); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.getByText('What shall we make, Alex?').waitFor(); await page.emulateMedia({ colorScheme: 'dark' });
+});
+afterAll(async () => { await app?.close(); await fake?.close(); speech?.closeAllConnections(); speech?.close(); });
+
+it('makes a real PDF and shows pictures in the chat', async () => {
+  await page.getByLabel('Message', { exact: true }).fill('Write the report as a PDF'); await page.keyboard.press('Enter'); await page.getByText('looked at the logo').waitFor(); await page.locator('.pictures img').first().waitFor(); await page.waitForTimeout(400); await shot('d1-pictures');
+  const bytes = fs.readFileSync(path.join(workspace, 'report.pdf')); expect(bytes.subarray(0, 5).toString()).toBe('%PDF-'); const { pages } = await readDocument(bytes, 'report.pdf'); expect(pages.join(' ')).toMatch(/Quarterly report[\s\S]*12 percent[\s\S]*April[\s\S]*1,344/); fs.mkdirSync('logs/documents', { recursive: true }); fs.writeFileSync('logs/documents/report.pdf', bytes);
+  const { images } = fake.requests[2].messages.at(-1); expect(images).toHaveLength(1);
+});
+
+it('encrypts secrets of MCP servers with the Windows account', async () => {
+  const db = fs.readFileSync(path.join(dataDir, 'hearth.db')).toString('latin1') + (fs.existsSync(path.join(dataDir, 'hearth.db-wal')) ? fs.readFileSync(path.join(dataDir, 'hearth.db-wal')).toString('latin1') : ''); expect(db).toContain('sealed:1:');
+  expect(await page.evaluate(async () => (await (window as any).hearth.call('listMcp', []))[0].env.NOTES_KEY)).toBe('plain-secret-value');
+});
+
+it('writes down what is said, and only when a service is set up', async () => {
+  await page.getByRole('button', { name: 'Dictate' }).click(); await page.getByRole('button', { name: 'Finish dictation' }).waitFor(); await page.waitForTimeout(1300); await shot('d2-dictate'); await page.getByRole('button', { name: 'Finish dictation' }).click();
+  await expect.poll(() => page.getByLabel('Message', { exact: true }).inputValue()).toBe('Please add a chart.'); expect(heard[0]).toBeGreaterThan(20000); await page.getByRole('button', { name: 'Dictate' }).click(); await page.getByRole('button', { name: 'Cancel dictation' }).click(); expect(heard).toHaveLength(1);
+  expect(await page.evaluate(() => navigator.mediaDevices.getUserMedia({ video: true }).then(() => 'allowed', (e) => e.name))).toBe('NotAllowedError');
+});
+
+it('has settings for voices and local services', async () => {
+  await page.keyboard.press('Control+,'); await page.locator('.tabs').getByRole('button', { name: 'Pictures and speech' }).click(); await page.waitForTimeout(400); await shot('d3-media'); await page.getByRole('button', { name: 'Try it' }).first().click(); await page.getByText('The speech service works').waitFor();
+  const address = page.getByLabel('Address of a speech service'); await address.fill('https://speech.example.com'); await address.blur(); await page.getByText('only use programs on this computer').waitFor(); await address.fill(''); await address.blur(); await page.keyboard.press('Escape'); await page.getByRole('button', { name: 'Dictate' }).waitFor({ state: 'detached' });
+  expect(await page.evaluate(() => navigator.mediaDevices.getUserMedia({ audio: true }).then(() => 'allowed', (e) => e.name))).toBe('NotAllowedError'); expect(errors).toEqual([]);
+});

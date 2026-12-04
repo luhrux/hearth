@@ -5,6 +5,7 @@ import { activeTheme } from '@shared/appearance';
 import { isBusy, type AppEvent } from '@shared/types';
 import { Engine } from '../backend/engine';
 import { stopCommandChecker } from '../backend/security/commands';
+import { host } from './host';
 
 app.setName('Hearth');
 // Tests use their own folder, so they never touch the real conversations.
@@ -39,7 +40,10 @@ function createWindow() {
   // The window only ever shows the app itself. Links open in the normal browser.
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:\/\//.test(url)) void shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e, url) => { if (url !== win?.webContents.getURL()) e.preventDefault(); });
-  win.webContents.session.setPermissionRequestHandler((_w, _p, done) => done(false));
+  // The microphone is the only permission the window can get, and only for dictation with a speech service on this computer.
+  const mic = (p: string, kinds?: readonly string[]) => p === 'media' && !!engine?.settings.get().speechUrl && !!kinds?.length && kinds.every((k) => k === 'audio');
+  win.webContents.session.setPermissionRequestHandler((w, p, done, d) => done(w === win?.webContents && mic(p, (d as { mediaTypes?: string[] }).mediaTypes)));
+  win.webContents.session.setPermissionCheckHandler((w, p, _o, d) => w === win?.webContents && mic(p, d.mediaType ? [d.mediaType] : []));
   win.webContents.on('before-input-event', (_e, i) => { if (i.type === 'keyDown' && i.key === 'F12' && !app.isPackaged) win?.webContents.toggleDevTools(); });
   win.on('close', (e) => {
     const busy = engine?.db.conversations().filter(isBusy) ?? [];
@@ -92,7 +96,7 @@ else {
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
   void app.whenReady().then(() => {
     try {
-      engine = new Engine({ dataDir: app.getPath('userData'), emit: (e) => { send(e); notify(e); }, trash: (p) => shell.trashItem(p) });
+      engine = new Engine({ dataDir: app.getPath('userData'), emit: (e) => { send(e); notify(e); }, trash: (p) => shell.trashItem(p), host: host() });
     } catch (e) { dialog.showErrorBox('Hearth cannot open its data', `${(e as Error).message}\n\nFolder: ${app.getPath('userData')}`); app.exit(1); return; }
     registerIpc(engine); createWindow();
     const s = engine.settings.get(); void engine.runtime.start().then(() => (s.preloadModel && s.setupDone ? engine!.api.preload() : undefined)).catch(() => undefined); void engine.mcp.startAll();

@@ -139,7 +139,7 @@ export const browserTools: Tool[] = [
             const r = await access(ctx, a.path || `screenshot-${Date.now()}.png`, 'write', 'browser'); if (r.error !== undefined) return fail(r.error);
             if (fs.existsSync(r.path) && !ctx.state.created.has(r.path.toLowerCase())) return fail('That file already exists. Choose another name.');
             fs.mkdirSync(path.dirname(r.path), { recursive: true }); await s.page.screenshot({ path: r.path }); ctx.state.created.add(realPath(r.path).toLowerCase());
-            return ok(`Saved a screenshot to ${r.path} (${fs.statSync(r.path).size} bytes).`, path.basename(r.path));
+            const res = ok(`Saved a screenshot to ${r.path} (${fs.statSync(r.path).size} bytes).${ctx.sees ? ' It follows as a picture.' : ' You cannot see pictures, so use look to check the page.'}`, path.basename(r.path)); return ctx.sees ? { ...res, images: [r.path] } : res;
           }
           case 'download': {
             const l = await target(); if (!l) return fail(`There is no element ${a.ref} on the page now.`);

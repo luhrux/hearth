@@ -8,7 +8,8 @@ import { killTree } from '../tools/processes';
 import type { OllamaClient } from './ollama';
 
 const RELEASE = 'v0.40.19';
-const ZIP = 'ollama-windows-amd64.zip';
+/** The official files this computer needs. Cards from AMD need an extra part. */
+export const packages = (arch: string, amd: boolean): [file: string, label: string][] => (arch === 'arm64' ? [['ollama-windows-arm64.zip', 'Ollama']] : [['ollama-windows-amd64.zip', 'Ollama'], ...(amd ? [['ollama-windows-amd64-rocm.zip', 'the part for AMD graphics cards'] as [string, string]] : [])]);
 
 /** Starts, stops and installs the private Ollama server. It only listens on this computer. */
 export class OllamaRuntime {
@@ -49,7 +50,7 @@ export class OllamaRuntime {
   async restart() { await this.stop(); await new Promise((r) => setTimeout(r, 800)); return this.start(); }
 
   /** Downloads the official standalone build, checks its published checksum and unpacks it. Needs no administrator rights. */
-  async install(target: string, signal: AbortSignal): Promise<void> {
+  async install(target: string, signal: AbortSignal, amd = false): Promise<void> {
     if (this.installing) throw new Error('The installation is already running.');
     this.installing = true;
     const say = (status: string, completed = 0, total = 0) => this.emit({ type: 'install', status, completed, total, done: false, error: '' });
@@ -58,21 +59,22 @@ export class OllamaRuntime {
       const base = `https://github.com/ollama/ollama/releases/download/${RELEASE}`;
       say('Checking the official release');
       const sums = await (await this.fetchOk(`${base}/sha256sum.txt`, signal)).text();
-      const want = sums.split('\n').find((l) => l.trim().endsWith(ZIP))?.trim().split(/\s+/)[0]?.toLowerCase();
-      if (!want) throw new Error('The official checksum could not be found.');
-      fs.rmSync(tmp, { recursive: true, force: true }); fs.mkdirSync(tmp, { recursive: true });
-      const r = await this.fetchOk(`${base}/${ZIP}`, signal); const total = Number(r.headers.get('content-length')) || 0;
-      const zip = path.join(tmp, ZIP); const out = fs.createWriteStream(zip); const hash = createHash('sha256'); let got = 0; let last = 0;
-      for await (const chunk of r.body as unknown as AsyncIterable<Uint8Array>) {
-        hash.update(chunk); got += chunk.length;
-        if (!out.write(chunk)) await new Promise<void>((x) => out.once('drain', () => x()));
-        if (Date.now() - last > 300) { last = Date.now(); say('Downloading Ollama', got, total); }
+      fs.rmSync(tmp, { recursive: true, force: true }); const dir = path.join(tmp, 'files'); fs.mkdirSync(dir, { recursive: true }); let got = 0;
+      for (const [name, label] of packages(process.arch, amd)) {
+        const want = sums.split('\n').find((l) => l.trim().endsWith(`/${name}`))?.trim().split(/\s+/)[0]?.toLowerCase(); if (!want) throw new Error('The official checksum could not be found.');
+        const r = await this.fetchOk(`${base}/${name}`, signal); const total = Number(r.headers.get('content-length')) || 0;
+        const zip = path.join(tmp, name); const out = fs.createWriteStream(zip); const hash = createHash('sha256'); got = 0; let last = 0;
+        for await (const chunk of r.body as unknown as AsyncIterable<Uint8Array>) {
+          hash.update(chunk); got += chunk.length;
+          if (!out.write(chunk)) await new Promise<void>((x) => out.once('drain', () => x()));
+          if (Date.now() - last > 300) { last = Date.now(); say(`Downloading ${label}`, got, total); }
+        }
+        await new Promise<void>((x, no) => out.end((e?: Error | null) => (e ? no(e) : x())));
+        if (hash.digest('hex') !== want) throw new Error('The download does not match the official checksum, so it was not installed.');
+        say(`Unpacking ${label}`, got, total);
+        await new Promise<void>((x, no) => { const t = spawn(path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe'), ['-xf', zip, '-C', dir], { windowsHide: true, signal }); t.on('error', no); t.on('close', (c) => (c === 0 ? x() : no(new Error('The download could not be unpacked.')))); });
+        fs.rmSync(zip, { force: true });
       }
-      await new Promise<void>((x, no) => out.end((e?: Error | null) => (e ? no(e) : x())));
-      if (hash.digest('hex') !== want) throw new Error('The download does not match the official checksum, so it was not installed.');
-      say('Unpacking', got, total);
-      const dir = path.join(tmp, 'files'); fs.mkdirSync(dir);
-      await new Promise<void>((x, no) => { const t = spawn(path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe'), ['-xf', zip, '-C', dir], { windowsHide: true, signal }); t.on('error', no); t.on('close', (c) => (c === 0 ? x() : no(new Error('The download could not be unpacked.')))); });
       if (!fs.existsSync(path.join(dir, 'ollama.exe'))) throw new Error('The download does not contain ollama.exe.');
       fs.writeFileSync(path.join(dir, '.version'), RELEASE);
       await this.stop();

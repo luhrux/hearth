@@ -6,17 +6,28 @@ import type { AppEvent, McpServerConfig, McpServerState } from '@shared/types';
 import type { Database } from '../database/db';
 import { redact, safeEnv } from '../security/redact';
 import { compressOutput } from '../services/text';
-import { confirm, fail, type JsonSchema, type Tool } from '../tools/types';
+import { confirm, fail, type Host, type JsonSchema, type Tool } from '../tools/types';
 
+const SEALED = 'sealed:1:'; const lostText = (l: string[]) => `The stored value of ${l.join(', ')} can only be read with the Windows account that saved it. Enter it again.`;
 interface Live { client: Client | null; state: McpServerState; schemas: Map<string, JsonSchema> }
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 24) || 'server';
 
 /** Connects to MCP servers. A tool reaches the model only after the user has approved that exact tool. */
 export class McpManager {
   private live = new Map<string, Live>();
-  constructor(private db: Database, private emit: (e: AppEvent) => void) {
-    for (const c of db.mcpServers()) this.live.set(c.id, { client: null, schemas: new Map(), state: { ...c, status: 'off', error: '', tools: [] } });
+  constructor(private db: Database, private emit: (e: AppEvent) => void, private host: Host = {}) {
+    for (const c of db.mcpServers()) {
+      const { env, lost } = this.open(c.env ?? {}); this.live.set(c.id, { client: null, schemas: new Map(), state: { ...c, env, status: lost.length ? 'error' : 'off', error: lost.length ? lostText(lost) : '', tools: [] } });
+      // Values from before this was encrypted are protected now.
+      if (host.seal && Object.values(c.env ?? {}).some((v) => v && !v.startsWith(SEALED))) this.store({ ...c, env });
+    }
   }
+  private open(env: Record<string, string>) {
+    const lost: string[] = []; const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(env)) { if (!v.startsWith(SEALED)) { out[k] = v; continue; } try { out[k] = this.host.unseal!(v.slice(SEALED.length)); } catch { out[k] = ''; lost.push(k); } }
+    return { env: out, lost };
+  }
+  private store(c: McpServerConfig) { const { seal } = this.host; this.db.saveMcpServer({ ...c, env: seal ? Object.fromEntries(Object.entries(c.env).map(([k, v]) => [k, v ? SEALED + seal(v) : v])) : c.env }); }
   list(): McpServerState[] { return [...this.live.values()].map((l) => l.state); }
   private publish() { this.emit({ type: 'mcp', servers: this.list() }); }
   async startAll() { await Promise.all([...this.live.values()].filter((l) => l.state.enabled).map((l) => this.connect(l.state.id))); }
@@ -30,7 +41,7 @@ export class McpManager {
     const clean: McpServerConfig = { id: c.id ?? randomUUID(), name: c.name.trim(), transport: c.transport === 'http' ? 'http' : 'stdio', command: c.command ?? '', args: (c.args ?? []).map(String), env: c.env ?? {}, url: c.url ?? '', enabled: !!c.enabled, approvedTools: c.approvedTools ?? [] };
     // A different program behind the same name must earn its approvals again.
     if (old && (old.command !== clean.command || old.url !== clean.url || old.args.join('\0') !== clean.args.join('\0'))) clean.approvedTools = [];
-    this.db.saveMcpServer(clean);
+    this.store(clean);
     const l = this.live.get(clean.id) ?? { client: null, schemas: new Map(), state: { ...clean, status: 'off' as const, error: '', tools: [] } };
     l.state = { ...l.state, ...clean, tools: l.state.tools.map((t) => ({ ...t, approved: clean.approvedTools.includes(t.name) })) };
     this.live.set(clean.id, l);
@@ -42,7 +53,7 @@ export class McpManager {
     const l = this.live.get(id); if (!l) return;
     const set = new Set(l.state.approvedTools); if (approved) set.add(tool); else set.delete(tool);
     l.state = { ...l.state, approvedTools: [...set], tools: l.state.tools.map((t) => (t.name === tool ? { ...t, approved } : t)) };
-    const { status: _s, error: _e, tools: _t, ...config } = l.state; this.db.saveMcpServer(config); this.publish();
+    const { status: _s, error: _e, tools: _t, ...config } = l.state; this.store(config); this.publish();
   }
   async connect(id: string) {
     const l = this.live.get(id); if (!l) return;

@@ -9,13 +9,6 @@ import { words } from '../memory/store';
 import { access } from './filesystem';
 import { confirm, fail, ok, type Tool } from './types';
 
-export async function readPdf(file: string): Promise<{ pages: string[] }> {
-  const { extractText, getDocumentProxy } = await import('unpdf');
-  const pdf = await getDocumentProxy(new Uint8Array(fs.readFileSync(file)));
-  const { text } = await extractText(pdf, { mergePages: false });
-  return { pages: text };
-}
-
 export const dataTools: Tool[] = [
   {
     name: 'search_project', description: 'Find the parts of this project that belong to a topic, best first. Describe it in a few words, such as "where are users logged in". Faster than reading files one by one. For an exact text use search_files.', readOnly: true, hidden: (_s, c) => !c?.projectId,
@@ -32,22 +25,6 @@ export const dataTools: Tool[] = [
         return [`${shown} lines ${h.from}-${h.to}\n${(best.length ? best : lines.slice(0, 2).map((l, i) => ({ l, i }))).map((x) => `  ${h.from + x.i}: ${clip(x.l.trim(), 160)}`).join('\n')}`];
       });
       return ok(`${redact(out.join('\n')) || 'Nothing in the project matches.'}${s.complete ? '' : '\n[The project is very large, so not every file is included yet.]'}`, `${out.length} ${out.length === 1 ? 'place' : 'places'}`);
-    },
-  },
-  {
-    name: 'read_document', description: 'Read the text of a PDF file, a few pages at a time.', readOnly: true,
-    parameters: { type: 'object', properties: { path: { type: 'string', description: 'PDF file' }, from_page: { type: 'integer', description: 'First page, default 1' } }, required: ['path'] },
-    title: (a) => `Read ${a.path}`,
-    run: async (a, ctx) => {
-      const r = await access(ctx, a.path, 'read', 'read_document');
-      if (r.error !== undefined) return fail(r.error);
-      if (!fs.existsSync(r.path)) return fail(`${a.path} does not exist.`);
-      if (path.extname(r.path).toLowerCase() !== '.pdf') return fail('Only PDF files are supported. For Word or Excel files, use a Python script with python-docx or openpyxl.');
-      const { pages } = await readPdf(r.path);
-      const from = Math.max(1, Number(a.from_page) || 1); let out = ''; let p = from;
-      while (p <= pages.length && (p === from || out.length + pages[p - 1].length < 14000)) { out += `\n--- page ${p} ---\n${clip(pages[p - 1], 14000)}`; p++; }
-      if (!pages.join('').trim()) return fail('This PDF has no text. It is probably a scan, and reading scans is not supported.');
-      return ok(`${path.basename(r.path)}, ${pages.length} pages${redact(out)}${p <= pages.length ? `\n[continue with from_page ${p}]` : ''}`, `pages ${from}-${p - 1} of ${pages.length}`);
     },
   },
   {

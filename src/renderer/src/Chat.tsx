@@ -1,6 +1,6 @@
-import { ArrowDown, Check, ChevronDown, ChevronRight, ChevronUp, CircleAlert, Copy, File as FileIcon, FolderOpen, GitBranch, Globe, Image as ImageIcon, Loader2, PanelLeft, PanelRight, Pencil, Play, RefreshCw, Search, Star, X } from 'lucide-react';
+import { ArrowDown, Check, ChevronDown, ChevronRight, ChevronUp, CircleAlert, Copy, File as FileIcon, FolderOpen, GitBranch, Globe, Image as ImageIcon, Loader2, PanelLeft, PanelRight, Pencil, Play, RefreshCw, Search, Square, Star, Volume2, X } from 'lucide-react';
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { isBusy, type Message, type PermissionRequest, type QuestionRequest, type ToolCall } from '@shared/types';
+import { isBusy, type Attachment, type Message, type PermissionRequest, type QuestionRequest, type ToolCall } from '@shared/types';
 import { api, baseName, native, tokens } from './api';
 import { Logo } from './App';
 import { sides, toggleSide } from './commands';
@@ -8,6 +8,7 @@ import { Composer } from './Composer';
 import { useLayout, useLook, useTheme } from './look';
 import { Markdown } from './Markdown';
 import { ModelMenu } from './Menus';
+import { read, stopReading, useVoice } from './speech';
 import { attempt, open, reloadCurrent, useStore } from './store';
 
 const arg = (c: ToolCall, k: string) => String(c.args[k] ?? '');
@@ -27,6 +28,7 @@ function label(c: ToolCall): string {
     case 'browser': return `Browser: ${arg(c, 'action')} ${arg(c, 'url') || arg(c, 'text')}`;
     case 'search_project': return `Looked in the project for "${arg(c, 'query')}"`;
     case 'create_document': return `Created ${arg(c, 'path')}`;
+    case 'edit_document': return `Changed ${arg(c, 'path')}`;
     case 'view_image': return `Looked at ${arg(c, 'path')}`;
     case 'generate_image': return `Made a picture: ${arg(c, 'prompt')}`;
     case 'transcribe_audio': return `Wrote down what is said in ${arg(c, 'path')}`;
@@ -44,6 +46,13 @@ function input(c: ToolCall) {
   return JSON.stringify(c.args, null, 2);
 }
 
+/** Pictures of a message. A click shows the file in its folder. */
+function Pictures({ m }: { m: Message }) {
+  const [list, setList] = useState<{ a: Attachment; src: string }[]>([]);
+  useEffect(() => { let on = true; void Promise.all(m.attachments.map(async (a, i) => (a.kind === 'image' ? { a, src: await api.messagePicture(m.conversationId, m.id, i).catch(() => null) } : null))).then((l) => { if (on) setList(l.filter((x): x is { a: Attachment; src: string } => !!x?.src)); }); return () => { on = false; }; }, [m.id]);
+  return list.length > 0 && <div className="pictures">{list.map(({ a, src }) => <button key={a.path} title={`Show ${a.name} in its folder`} onClick={() => void attempt(() => native.showPath(a.path))}><img src={src} alt={a.name} /></button>)}</div>;
+}
+
 const Tool = memo(({ call, result, title, live }: { call: ToolCall; result?: Message; title?: string; live?: string }) => {
   const [openState, setOpen] = useState<boolean | null>(null); const running = title !== undefined; const isOpen = openState ?? (running && !!live);
   const box = useRef<HTMLDivElement>(null); useEffect(() => { if (box.current && running) box.current.scrollTop = box.current.scrollHeight; }, [live]);
@@ -55,6 +64,7 @@ const Tool = memo(({ call, result, title, live }: { call: ToolCall; result?: Mes
         <span className="small faint">{result?.meta.summary}</span>{isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
       </button>
       {isOpen && <>{Object.keys(call.args).length > 0 && !(running && live) && <div className="out">{input(call).slice(0, 20000)}</div>}{(result || live) && <div className="out" ref={box}>{result ? result.content : live}</div>}</>}
+      {result && result.attachments.length > 0 && <Pictures m={result} />}
     </div>
   );
 });
@@ -82,6 +92,7 @@ const UserMessage = memo(({ m, busy }: { m: Message; busy: boolean }) => {
   );
   return (
     <div id={`msg-${m.id}`} className="msg-user">
+      {m.attachments.some((a) => a.kind === 'image') && <Pictures m={m} />}
       {m.attachments.length > 0 && <div className="chips">{m.attachments.map((a) => <span key={a.path} className="chip" title={a.path}>{a.kind === 'image' ? <ImageIcon size={13} /> : <FileIcon size={13} />}<span className="clip">{a.name}</span></span>)}</div>}
       {m.content && <div className="bubble">{m.content}</div>}
       <div className="acts"><button className="ghost" aria-label="Copy message" title="Copy" onClick={() => void native.copy(m.content)}><Copy size={13} /></button><button className="ghost" disabled={busy} aria-label="Edit message" title="Edit" onClick={() => setEdit(m.content)}><Pencil size={13} /></button></div>
@@ -89,6 +100,10 @@ const UserMessage = memo(({ m, busy }: { m: Message; busy: boolean }) => {
   );
 });
 
+function ReadAloud({ m }: { m: Message }) {
+  const on = useVoice((s) => s.reading === m.id); const any = useVoice((s) => s.voices.length > 0); if (!any) return null; const name = on ? 'Stop reading' : 'Read aloud';
+  return <button className="ghost" aria-label={name} title={name} aria-pressed={on} onClick={() => (on ? stopReading() : read(m.id, m.content))}>{on ? <Square size={12} fill="currentColor" /> : <Volume2 size={14} />}</button>;
+}
 const branch = async (m: Message) => { const c = await attempt(() => api.branchConversation(m.conversationId, m.id)); if (c) await open(c.id); };
 const AiMessage = memo(({ m, results, running, output, last, busy, stats }: { stats: boolean; m: Message; results: Map<string, Message>; running: Record<string, string>; output: Record<string, string>; last: boolean; busy: boolean }) => (
   <div id={`msg-${m.id}`} className={`msg-ai ${last ? 'last' : ''} ${m.content ? '' : 'compact'}`}>
@@ -99,6 +114,7 @@ const AiMessage = memo(({ m, results, running, output, last, busy, stats }: { st
     {m.content && !m.toolCalls.length && (
       <div className={`acts ${stats ? 'stay' : ''}`}>
         <button className="ghost" aria-label="Copy answer" title="Copy" onClick={() => void native.copy(m.content)}><Copy size={13} /></button>
+        <ReadAloud m={m} />
         <button className="ghost" aria-label="Continue from here in a new conversation" title="Continue from here in a new conversation" onClick={() => void branch(m)}><GitBranch size={13} /></button>
         {last && <button className="ghost" disabled={busy} aria-label="Answer again" title="Answer again" onClick={async () => { await attempt(() => api.regenerate(m.conversationId)); await reloadCurrent(); }}><RefreshCw size={13} /></button>}
         {!!m.meta.outputTokens && <span className="small faint" title={`${m.meta.model}, ${m.meta.promptTokens} tokens read`}>{tokens(m.meta.outputTokens)} tokens, {Math.round(m.meta.tokensPerSecond ?? 0)} per second</span>}

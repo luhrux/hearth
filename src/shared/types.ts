@@ -60,6 +60,10 @@ export interface Settings {
   /** Own keys for commands of the interface. An empty text means no key. */
   shortcuts: Record<string, string>;
   startWith: 'new' | 'last'; openAtLogin: boolean; preloadModel: boolean;
+  /** Programs on this computer that make pictures and write down speech. Empty means there is none. */
+  imageUrl: string; imageApi: 'openai' | 'webui'; imageModel: string; speechUrl: string; speechModel: string;
+  /** Name of a voice of Windows for reading aloud, and its speed. */
+  voice: string; voiceRate: number;
 }
 
 export interface ModelInfo { name: string; size: number; modifiedAt: string; parameterSize: string; quantization: string; family: string; digest: string }

@@ -71,14 +71,15 @@ export function globToRegex(g: string) {
 }
 const size = (n: number) => (n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(1)} MB`);
 
-function write(ctx: ToolContext, p: string, text: string) {
+const write = (ctx: ToolContext, p: string, text: string) => writeBytes(ctx, p, Buffer.from(text, 'utf8'));
+/** Writes a file, checks it and keeps the old version for undo. Finished documents do not have to be tested like programs. */
+export function writeBytes(ctx: ToolContext, p: string, after: Buffer, finished = false) {
   const before = fs.existsSync(p) ? fs.readFileSync(p) : null;
-  const after = Buffer.from(text, 'utf8');
   fs.mkdirSync(path.dirname(p), { recursive: true });
   fs.writeFileSync(p, after);
   if (!fs.readFileSync(p).equals(after)) throw new Error('The file on disk does not match what was written.');
   if (!before) ctx.state.created.add(key(p));
-  if (!/\.(md|txt)$/i.test(p)) ctx.state.unverified.add(p);
+  if (!finished && !/\.(md|txt)$/i.test(p)) ctx.state.unverified.add(p);
   ctx.state.seen.set(key(p), { hash: hashOf(after), range: 'written', callId: ctx.callId });
   ctx.services.history.record(ctx.conversation.id, p, before ? 'modified' : 'created', before, after);
 }

@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import type { Conversation, Message, MessageMeta, ToolCall, ToolRule } from '@shared/types';
+import fs from 'node:fs';
+import path from 'node:path';
+import type { Attachment, Conversation, Message, MessageMeta, ToolCall, ToolRule } from '@shared/types';
 import { type ContextManager } from '../context/manager';
 import type { ModelBackend } from '../models/backend';
 import { OllamaError, type ChatRequest, type ChatResult } from '../models/ollama';
@@ -9,7 +11,7 @@ import { clip } from '../services/text';
 import { confirm, type JsonSchema, type Services, type SessionState, type Tool, type ToolContext, type ToolResult } from '../tools/types';
 
 /** Tools that only look at something and cannot get in each other's way. */
-const PARALLEL = new Set(['list_dir', 'read_file', 'read_document', 'search_files', 'search_project', 'project_overview', 'web_search', 'web_fetch', 'recall']);
+const PARALLEL = new Set(['list_dir', 'read_file', 'read_document', 'view_image', 'search_files', 'search_project', 'project_overview', 'web_search', 'web_fetch', 'recall']);
 
 export interface AgentDeps {
   services: Services; client: ModelBackend; context: ContextManager;
@@ -19,6 +21,7 @@ export interface AgentDeps {
   /** Time spent waiting for the user does not count against the time limit. */
   waited: (id: string) => number;
 }
+const pictures = (files: string[] = []): Attachment[] => files.flatMap((f) => { try { return [{ name: path.basename(f), path: f, kind: 'image' as const, size: fs.statSync(f).size }]; } catch { return []; } });
 export type RunEnd = 'finished' | 'stopped' | 'limit' | 'error';
 
 /** Repairs the argument types small models get wrong, then checks that required values are there. */
@@ -42,7 +45,7 @@ export class Agent {
 
   private addTool(c: Conversation, call: ToolCall, r: ToolResult, ms: number) {
     const { db, emit } = this.d.services;
-    emit({ type: 'message', message: db.addMessage({ conversationId: c.id, role: 'tool', content: r.content, toolCallId: call.id, toolName: call.name, meta: { ok: r.ok, summary: r.summary, durationMs: ms } }) });
+    emit({ type: 'message', message: db.addMessage({ conversationId: c.id, role: 'tool', content: r.content, attachments: pictures(r.images), toolCallId: call.id, toolName: call.name, meta: { ok: r.ok, summary: r.summary, durationMs: ms } }) });
   }
   private nudge(id: string, content: string) { this.d.services.db.addMessage({ conversationId: id, role: 'user', content, meta: { hidden: true } }); }
 
@@ -68,8 +71,8 @@ export class Agent {
       if (step >= s.maxSteps) { emit({ type: 'error', conversationId: id, message: `Paused after ${s.maxSteps} steps, the limit in Settings. Press Continue to go on.` }); return 'limit'; }
       if (Date.now() - started - (this.d.waited(id) - waitedBefore) > s.maxMinutes * 60000) { emit({ type: 'error', conversationId: id, message: `Paused after ${s.maxMinutes} minutes, the limit in Settings. Press Continue to go on.` }); return 'limit'; }
 
-      const details = await client.show(model); const numCtx = Math.min(s.numCtx, details.contextLength || s.numCtx); const able = details.capabilities.includes('tools');
-      const tools = able ? this.d.tools(c) : []; const schemas = tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } }));
+      const details = await client.show(model); const numCtx = Math.min(s.numCtx, details.contextLength || s.numCtx); const able = details.capabilities.includes('tools'); const sees = details.capabilities.includes('vision');
+      const tools = able ? this.d.tools(c).filter((t) => t.needs !== 'vision' || sees) : []; const schemas = tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } }));
       const budget = { numCtx, budget: Math.floor(numCtx * s.contextBudget) - Math.min(2048, Math.floor(numCtx * 0.1)) };
       const base = { model, numCtx, temperature: s.temperature, topP: s.topP, keepAliveMin: s.keepAliveMin };
       const summarize = async (prompt: string) => (await client.chat({ ...base, messages: [{ role: 'user', content: prompt }], think: false, maxOutput: 1800, temperature: 0.2 }, signal, () => undefined)).content;
@@ -115,7 +118,7 @@ export class Agent {
         const title = tool ? clip(redact(String(tool.title(fixed.args))), 200) : call.name;
         emit({ type: 'tool-start', conversationId: id, callId: call.id, tool: call.name, title }); emit({ type: 'activity', conversationId: id, text: title });
         const ctx: ToolContext = {
-          services: this.d.services, conversation: db.conversation(id), state, signal, callId: call.id, roots: [c.workspace, ...s.extraFolders], decisions: [],
+          services: this.d.services, conversation: db.conversation(id), state, signal, callId: call.id, roots: [c.workspace, ...s.extraFolders], sees, decisions: [],
           onOutput: (chunk) => emit({ type: 'tool-output', conversationId: id, callId: call.id, chunk }),
         };
         let res: ToolResult;

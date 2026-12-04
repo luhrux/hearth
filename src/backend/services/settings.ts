@@ -13,6 +13,7 @@ export const defaults = (dataDir: string): Settings => ({
   browsersDir: path.join(dataDir, 'runtime', 'browsers'), keepAliveMin: 10,
   serverUrl: '', topK: 0, hardware: { gpuMemoryGb: 0, ramGb: 0, cpuOnly: false }, integratedGpu: false, gpuLayers: -1, spreadGpus: false,
   toolRules: {}, shortcuts: {}, startWith: 'new', openAtLogin: false, preloadModel: false,
+  imageUrl: '', imageApi: 'openai', imageModel: '', speechUrl: '', speechModel: '', voice: '', voiceRate: 1,
 });
 
 /** Settings from, in rising priority: defaults, environment.json written by the install scripts, and the database. */
@@ -36,6 +37,9 @@ export class SettingsStore {
     if (clean.shortcuts) clean.shortcuts = Object.fromEntries(Object.entries(clean.shortcuts).filter(([k, v]) => /^[\w-]{1,40}$/.test(k) && typeof v === 'string' && v.length < 40).slice(0, 100));
     if (clean.startWith && !['new', 'last'].includes(clean.startWith)) delete clean.startWith;
     if (clean.serverUrl) { clean.serverUrl = clean.serverUrl.trim(); if (!isLoopback(clean.serverUrl)) throw new Error('The model server must be on this computer (127.0.0.1 or localhost).'); }
+    for (const k of ['imageUrl', 'speechUrl'] as const) if (clean[k]) { clean[k] = clean[k].trim(); if (!isLoopback(clean[k])) throw new Error('Pictures and speech only use programs on this computer (127.0.0.1 or localhost).'); }
+    if (clean.imageApi && !['openai', 'webui'].includes(clean.imageApi)) delete clean.imageApi;
+    if (clean.voiceRate !== undefined) clean.voiceRate = Math.min(2, Math.max(0.5, Number(clean.voiceRate) || 1));
     if (clean.ollamaUrl && !isLoopback(clean.ollamaUrl)) throw new Error('The Ollama address must be on this computer (127.0.0.1 or localhost).');
     this.db.writeSettings(clean);
     this.current = { ...this.current, ...clean };
