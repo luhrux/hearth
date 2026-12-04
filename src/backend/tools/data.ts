@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { fold } from '../platform/os';
 import { redact } from '../security/redact';
 import { realPath } from '../security/paths';
 import { clip } from '../services/text';
@@ -38,7 +39,7 @@ export const dataTools: Tool[] = [
       const exists = fs.existsSync(r.path);
       if (reads && !exists) return fail(`${a.path} does not exist.`);
       if (/\b(attach|load_extension)\b/i.test(sql)) return fail('ATTACH and load_extension are not allowed.');
-      if (/\b(drop|delete|truncate|alter|update|replace)\b/i.test(sql) && !ctx.state.created.has(r.path.toLowerCase())) {
+      if (/\b(drop|delete|truncate|alter|update|replace)\b/i.test(sql) && !ctx.state.created.has(fold(r.path))) {
         const no = await confirm(ctx, { tool: 'sqlite_query', title: 'Change data in a database', detail: `${r.path}\n${clip(sql, 1500)}`, reasons: ['This can overwrite or remove existing data and cannot be undone.'], risk: 'danger', rule: null });
         if (no) return fail(no);
       }
@@ -51,7 +52,7 @@ export const dataTools: Tool[] = [
           return ok(`${rows.length} rows\n${redact(rows.slice(0, 100).map((x) => clip(JSON.stringify(x, (_k, v) => (typeof v === 'bigint' ? String(v) : v)), 500)).join('\n'))}${rows.length > 100 ? `\n[${rows.length - 100} more rows]` : ''}`, `${rows.length} rows`);
         }
         const res = st.run();
-        if (!exists) ctx.state.created.add(r.path.toLowerCase());
+        if (!exists) ctx.state.created.add(fold(r.path));
         return ok(`Done. ${res.changes} rows changed.`, `${res.changes} rows changed`);
       } catch (e) { return fail((e as Error).message); } finally { db.close(); }
     },

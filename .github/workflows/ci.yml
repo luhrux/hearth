@@ -3,6 +3,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -26,4 +27,48 @@ jobs:
         with:
           name: screenshots
           path: logs/shots
+          if-no-files-found: ignore
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx install-electron
+      - run: npm test
+      - run: sudo apt-get update && sudo apt-get install -y xvfb rpm
+      - run: npm run dist:linux
+      - run: npm run notices -- --check
+      # The package is installed like a user would do it, and the window tests run against that installation.
+      - run: sudo apt-get install -y ./release/*.deb
+      - run: xvfb-run --auto-servernum --server-args="-screen 0 1600x1000x24" npm run test:app
+        env:
+          HEARTH_EXE: /opt/Hearth/hearth
+      # Starts without help from the tests, so with the sandbox of Chromium switched on.
+      - name: Start the installed app and the AppImage
+        run: |
+          for app in /opt/Hearth/hearth ./release/*.AppImage; do
+            chmod +x "$app" 2>/dev/null || true; export HEARTH_DATA_DIR="$(mktemp -d)"
+            # The AppImage cannot use the sandbox of Chromium on Ubuntu 24.04 without a profile for AppArmor.
+            case "$app" in *.AppImage) sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0; export APPIMAGE_EXTRACT_AND_RUN=1;; esac
+            timeout 25 xvfb-run --auto-servernum "$app" > app.log 2>&1 || true; cat app.log
+            test -f "$HEARTH_DATA_DIR/hearth.db" && ! grep -qiE "no usable sandbox|cannot open shared object" app.log
+          done
+      - name: Install the real Ollama and ask a tiny model
+        if: github.event_name == 'workflow_dispatch'
+        run: npm run live:runtime
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux
+          path: |
+            logs/shots
+            release/*.AppImage
+            release/*.deb
+            release/*.rpm
+            release/*.tar.gz
           if-no-files-found: ignore

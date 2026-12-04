@@ -62,7 +62,7 @@ export interface Settings {
   startWith: 'new' | 'last'; openAtLogin: boolean; preloadModel: boolean;
   /** Programs on this computer that make pictures and write down speech. Empty means there is none. */
   imageUrl: string; imageApi: 'openai' | 'webui'; imageModel: string; speechUrl: string; speechModel: string;
-  /** Name of a voice of Windows for reading aloud, and its speed. */
+  /** Name of a voice of the system for reading aloud, and its speed. */
   voice: string; voiceRate: number;
 }
 

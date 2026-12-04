@@ -2,18 +2,18 @@
 
 ## What protects you
 
-**Commands.** Every PowerShell command is read by PowerShell's own parser before it runs. Hearth looks at the programs, arguments, .NET calls and paths it finds, also inside blocks and pipelines, and decides:
+**Commands.** On Windows every command is read by PowerShell's own parser before it runs. On Linux Hearth has a reader for Bash, and asks when it finds something it does not fully understand. It looks at the programs, arguments, .NET calls and paths it finds, also inside blocks and pipelines, and decides:
 
 | Result | Examples |
 | --- | --- |
 | Runs | Known developer tools, reading, creating files in the workspace |
 | Asks | Unknown programs, locations outside the workspace, shared Python or npm packages, closing programs |
 | Asks every time | Deleting, administrator rights, installing software, registry, services, scheduled tasks, git commands that discard work or upload, sending data, running downloaded programs |
-| Never runs | Formatting drives, boot settings, Windows backups, switching off virus protection |
+| Never runs | Formatting drives or writing to them directly, boot settings, Windows backups, switching off virus protection, deleting the home folder or folders of the system, touching Hearth's own data |
 
 A command that cannot be checked is not run.
 
-**Files.** The assistant works inside the workspace of the conversation and folders you add. Links and junctions are followed first, so a link cannot lead outside unnoticed. Windows and program folders are never changed. An existing file can only be replaced after it was read. Deleting through the file tool uses the recycle bin. A copy is kept before each change through the file tools, and you can undo it in the activity panel.
+**Files.** The assistant works inside the workspace of the conversation and folders you add. Links and junctions are followed first, so a link cannot lead outside unnoticed. Folders of the system and of installed programs are never changed. An existing file can only be replaced after it was read. Deleting through the file tool uses the recycle bin. A copy is kept before each change through the file tools, and you can undo it in the activity panel.
 
 **Documents.** Word, Excel and PowerPoint files are unpacked in memory with a size limit, and nothing in them is run. Formulas that could start programs or load addresses are refused. PDF files are made in a hidden window without scripts and without network.
 
@@ -21,7 +21,7 @@ A command that cannot be checked is not run.
 
 **Network.** Models run on this computer, and cloud models are refused. The Ollama server only listens on `127.0.0.1`. Websites contacted by the tools are counted in the title bar. Web text is marked as untrusted for the model. Typing into or submitting a form on a website needs your approval once per site, and passwords are never typed.
 
-**MCP and custom tools.** Tools of an MCP server stay hidden from the model until you switch on each one, and then ask before first use in a conversation. Changing the program of a server removes its approvals. Values for custom tools are passed as data and are never inserted into the command. Environment variables of MCP servers are stored encrypted with your Windows account.
+**MCP and custom tools.** Tools of an MCP server stay hidden from the model until you switch on each one, and then ask before first use in a conversation. Changing the program of a server removes its approvals. Values for custom tools are passed as data and are never inserted into the command. Environment variables of MCP servers are stored encrypted with your user account. On Linux that needs a password store such as GNOME Keyring or KWallet. Without one they are not saved, because a fixed key would protect nothing.
 
 **Other programs on this computer.** A second model server, a speech service and a picture service can only be addresses on this computer. Redirects to other places are not followed.
 
@@ -37,12 +37,12 @@ A command that cannot be checked is not run.
 
 Read this before you let it work on important files.
 
-- **Hearth is not a sandbox.** Programs and scripts the assistant writes run with your own Windows rights. A command such as `node script.js` is allowed, and Hearth does not check what the script does. Use "Ask before changes" for sensitive folders, and keep backups.
+- **Hearth is not a sandbox.** Programs and scripts the assistant writes run with your own rights. A command such as `node script.js` is allowed, and Hearth does not check what the script does. Use "Ask before changes" for sensitive folders, and keep backups.
 - **Undo covers the file tools only.** Files changed by a command or a program cannot be restored by Hearth.
 - **Hidden instructions can still mislead a model.** Text from websites and files is marked as untrusted, but no model ignores such text every time. The command and file checks apply regardless.
 - **Credential removal knows common formats.** A password in an ordinary sentence is not recognized. What you type into the chat yourself is not changed.
 - **The website counter is incomplete.** It shows addresses used by tools and visible in commands, not connections made by programs.
 - **Switching off the internet** stops the web tools and direct downloads. It does not stop programs, including npm and pip.
-- **Local data is not encrypted.** Conversations, memories, undo copies and settings are ordinary files in `%APPDATA%\Hearth`. Only the variables of MCP servers are encrypted.
+- **Local data is not encrypted.** Conversations, memories, undo copies and settings are ordinary files in `%APPDATA%\Hearth` or `~/.config/Hearth`. Only the variables of MCP servers are encrypted.
 - **Speech and picture programs** you connect get the recordings and descriptions you send them. Hearth does not know what they do with them.
 - **The installer is not signed**, so Windows may warn when it is started on another PC.

@@ -4,7 +4,7 @@ What is missing, limited or untested. Everything described in the [user guide](d
 
 ## Not built
 
-- **Linux and macOS.** Their hardware can be read, and that is tested with recorded output. Commands, their safety checks and the installer are made for Windows.
+- **macOS.** Its hardware can be read, and many rules for Linux fit, but there is no package and nobody has tried it.
 - **Reading scanned pages** that contain no text
 - **Built-in speech and picture models.** Hearth uses programs you run yourself.
 - **Other icon packs.** Size and line width of the icons can be changed.
@@ -23,6 +23,7 @@ What is missing, limited or untested. Everything described in the [user guide](d
 
 ## Not tested
 
+- **Linux on a real computer.** See [Development](docs/DEVELOPMENT.md#linux) for what is checked.
 - Windows 10, ARM computers, graphics cards from AMD and Intel, several cards, and computers without one. There are tests with simulated hardware only.
 - Real speech and picture programs. The tests use small programs that answer in the same way.
 - Opening created files in Microsoft Office. Two independent libraries read them correctly.
@@ -34,4 +35,4 @@ What is missing, limited or untested. Everything described in the [user guide](d
 
 1. Measured speeds from other graphics cards
 2. Reading scanned pages
-3. Commands and safety checks for Linux
+3. Reports from Linux computers

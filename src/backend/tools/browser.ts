@@ -1,8 +1,10 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import type { Browser, BrowserContext, Page } from 'playwright-core';
 import type { Settings } from '@shared/types';
-import { redact } from '../security/redact';
+import { fold, WINDOWS } from '../platform/os';
+import { redact, safeEnv } from '../security/redact';
 import { realPath } from '../security/paths';
 import { clip } from '../services/text';
 import { access } from './filesystem';
@@ -10,6 +12,7 @@ import { noteHost } from './shell';
 import { confirm, fail, ok, type Tool, type ToolContext } from './types';
 import { checkUrl, untrusted } from './web';
 
+const SYSTEM_BROWSERS = ['chromium', 'chromium-browser', 'google-chrome-stable', 'google-chrome', 'microsoft-edge-stable', 'brave-browser'].flatMap((n) => [`/usr/bin/${n}`, `/usr/local/bin/${n}`]).concat('/opt/google/chrome/chrome', '/snap/bin/chromium', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome');
 /** A separate browser with an empty profile. It never has the user's logins or history. */
 export class BrowserService {
   private browser: Browser | null = null;
@@ -17,16 +20,17 @@ export class BrowserService {
   private sessions = new Map<string, { context: BrowserContext; page: Page; console: string[] }>();
   constructor(private settings: () => Settings) {}
 
-  /** The Playwright build of Chromium when installed, otherwise Microsoft Edge, which every Windows 11 PC has. */
+  /** The Playwright build of Chromium when installed, otherwise a browser of the system. Every Windows 11 PC has Microsoft Edge. */
   async launch(): Promise<Browser> {
     const { browserVisible, browsersDir } = this.settings();
     if (this.browser?.isConnected() && this.visible === browserVisible) return this.browser;
     await this.close();
     process.env.PLAYWRIGHT_BROWSERS_PATH = browsersDir;
     const { chromium } = await import('playwright-core');
-    const exe = [browsersDir, path.join(process.env.LOCALAPPDATA ?? '', 'ms-playwright')].flatMap((d) => { try { return fs.readdirSync(d).filter((x) => /^chromium-\d+$/.test(x)).sort().reverse().map((x) => path.join(d, x)); } catch { return []; } })
-      .flatMap((d) => ['chrome-win64', 'chrome-win'].map((s) => path.join(d, s, 'chrome.exe'))).find((f) => fs.existsSync(f));
-    this.browser = await chromium.launch({ headless: !browserVisible, ...(exe ? { executablePath: exe } : { channel: 'msedge' }) });
+    const exe = [browsersDir, WINDOWS ? path.join(process.env.LOCALAPPDATA ?? '', 'ms-playwright') : path.join(os.homedir(), '.cache', 'ms-playwright')].flatMap((d) => { try { return fs.readdirSync(d).filter((x) => /^chromium-\d+$/.test(x)).sort().reverse().map((x) => path.join(d, x)); } catch { return []; } })
+      .flatMap((d) => (WINDOWS ? ['chrome-win64', 'chrome-win'] : ['chrome-linux64', 'chrome-linux']).map((s) => path.join(d, s, WINDOWS ? 'chrome.exe' : 'chrome'))).concat(WINDOWS ? [] : SYSTEM_BROWSERS).find((f) => fs.existsSync(f));
+    if (!exe && !WINDOWS) throw new Error('No browser was found. Install Chromium or Google Chrome with the package manager of this system.');
+    this.browser = await chromium.launch({ headless: !browserVisible, chromiumSandbox: true, ...(WINDOWS ? {} : { env: safeEnv() as Record<string, string> }), ...(exe ? { executablePath: exe } : { channel: 'msedge' }) });
     this.visible = browserVisible;
     return this.browser;
   }
@@ -137,8 +141,8 @@ export const browserTools: Tool[] = [
           case 'press': { const no = /^enter$/i.test(String(a.text)) ? await outward('Submit', s.page.url()) : null; if (no) return fail(no); await s.page.keyboard.press(String(a.text || 'Enter')); await s.page.waitForTimeout(300); return result(); }
           case 'screenshot': {
             const r = await access(ctx, a.path || `screenshot-${Date.now()}.png`, 'write', 'browser'); if (r.error !== undefined) return fail(r.error);
-            if (fs.existsSync(r.path) && !ctx.state.created.has(r.path.toLowerCase())) return fail('That file already exists. Choose another name.');
-            fs.mkdirSync(path.dirname(r.path), { recursive: true }); await s.page.screenshot({ path: r.path }); ctx.state.created.add(realPath(r.path).toLowerCase());
+            if (fs.existsSync(r.path) && !ctx.state.created.has(fold(r.path))) return fail('That file already exists. Choose another name.');
+            fs.mkdirSync(path.dirname(r.path), { recursive: true }); await s.page.screenshot({ path: r.path }); ctx.state.created.add(fold(realPath(r.path)));
             const res = ok(`Saved a screenshot to ${r.path} (${fs.statSync(r.path).size} bytes).${ctx.sees ? ' It follows as a picture.' : ' You cannot see pictures, so use look to check the page.'}`, path.basename(r.path)); return ctx.sees ? { ...res, images: [r.path] } : res;
           }
           case 'download': {

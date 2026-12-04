@@ -48,4 +48,6 @@ export async function setup(replies: Reply[], settings: object = {}) {
     close: async () => { await engine.shutdown(); await fake.close(); },
   };
 }
+/** The same thing in the shell of this system. */
+export const sh = (powershell: string, bash: string) => (process.platform === 'win32' ? powershell : bash);
 export const call = (name: string, args: unknown) => ({ tool_calls: [{ name, arguments: args }] });

@@ -17,6 +17,7 @@ import { OllamaClient } from './models/ollama';
 import { OpenAiClient } from './models/openai';
 import { hardwareKey, recommend } from './models/recommend';
 import { OllamaRuntime } from './models/runtime';
+import { fold, ollamaIn } from './platform/os';
 import { Broker, Cancelled } from './security/broker';
 import { isSystemPath, realPath } from './security/paths';
 import { AppearanceStore } from './services/appearance';
@@ -99,7 +100,7 @@ export class Engine {
   private pythonPath(): Record<string, string> {
     const exe = this.python(); if (!exe || !fs.existsSync(exe)) return {};
     const key = Object.keys(process.env).find((k) => k.toLowerCase() === 'path') ?? 'Path'; const dir = path.dirname(exe);
-    return { [key]: [dir, path.join(dir, 'Scripts'), process.env[key]].filter(Boolean).join(';') };
+    return { [key]: [dir, path.join(dir, 'Scripts'), process.env[key]].filter(Boolean).join(path.delimiter) };
   }
   private allTools(c?: Conversation): Tool[] { const s = this.settings.get(); return [...BUILT_IN.filter((t) => !t.hidden?.(s, c)), ...this.db.customTools().filter((t) => t.enabled).map(customTool), ...this.mcp.tools()]; }
   tools(c?: Conversation): Tool[] { return this.allTools(c).filter((t) => this.rule(c, t.name) !== 'off'); }
@@ -107,7 +108,7 @@ export class Engine {
   /** After a restart, files this conversation created are still known from the history, so they can be edited without reading them all again. */
   private state(id: string): SessionState {
     let s = this.states.get(id);
-    if (!s) { s = newSession(); for (const c of this.db.changes(id)) if (c.kind === 'created' && !c.reverted) s.created.add(c.path.toLowerCase()); this.states.set(id, s); }
+    if (!s) { s = newSession(); for (const c of this.db.changes(id)) if (c.kind === 'created' && !c.reverted) s.created.add(fold(c.path)); this.states.set(id, s); }
     return s;
   }
   async shutdown() {
@@ -153,7 +154,7 @@ export class Engine {
   }
   private checkFolder(dir: string) {
     const p = realPath(dir); if (!path.isAbsolute(dir) || !fs.existsSync(p) || !fs.statSync(p).isDirectory()) throw new Error('Choose an existing folder.');
-    const home = realPath(os.homedir()).toLowerCase(); if (isSystemPath(p) || p.toLowerCase() === home || p.toLowerCase() === path.dirname(home)) throw new Error('This folder is too broad or belongs to the system. Choose a more specific folder.');
+    const home = fold(realPath(os.homedir())); if (isSystemPath(p) || fold(p) === home || fold(p) === path.dirname(home)) throw new Error('This folder is too broad or belongs to the system. Choose a more specific folder.');
     return p;
   }
   /** Tells the model where in the project to look first. Only places are sent, so it costs almost nothing. */
@@ -170,7 +171,7 @@ export class Engine {
       const head = Buffer.alloc(Math.min(8000, st.size)); const fd = fs.openSync(p, 'r'); try { fs.readSync(fd, head, 0, head.length, 0); } finally { fs.closeSync(fd); }
       const kind: Attachment['kind'] = IMAGES.test(p) ? 'image' : DOCUMENTS.test(p) ? 'document' : head.includes(0) ? 'other' : 'text';
       if (kind === 'image' && st.size > 15 * 1048576) throw new Error(`${path.basename(p)} is larger than 15 MB.`);
-      this.state(id).grantedFiles.add(p.toLowerCase());
+      this.state(id).grantedFiles.add(fold(p));
       return { name: path.basename(p), path: p, kind, size: st.size };
     });
   }
@@ -286,7 +287,7 @@ export class Engine {
     },
     answerPermission: async (id: string, a: PermissionAnswer) => this.services.broker.answerPermission(id, a),
     answerQuestions: async (id: string, answers: string[]) => this.services.broker.answerQuestions(id, answers),
-    revertChange: async (id: string) => { const c = await this.services.history.revert(id); this.state(c.conversationId).seen.delete(c.path.toLowerCase()); return c; },
+    revertChange: async (id: string) => { const c = await this.services.history.revert(id); this.state(c.conversationId).seen.delete(fold(c.path)); return c; },
     /** A picture of a message for the chat. Only files that belong to a message can be shown. */
     messagePicture: async (conversationId: string, messageId: string, index: number) => {
       const a = this.db.messages(conversationId).find((m) => m.id === messageId)?.attachments[index]; if (a?.kind !== 'image' || !fs.existsSync(a.path) || fs.statSync(a.path).size > 40 * 1048576) return null;
@@ -323,7 +324,7 @@ export class Engine {
     restartRuntime: async () => this.runtime.restart(),
     installRuntime: async () => {
       this.installing = new AbortController(); const target = path.join(this.o.dataDir, 'runtime', 'ollama');
-      await this.runtime.install(target, this.installing.signal, (await this.hardware.report()).gpus.some((g) => g.vendor === 'AMD' && g.kind !== 'integrated')); this.settings.update({ ollamaExe: path.join(target, 'ollama.exe') }); return this.runtime.start();
+      await this.runtime.install(target, this.installing.signal, (await this.hardware.report()).gpus.some((g) => g.vendor === 'AMD' && g.kind !== 'integrated')); this.settings.update({ ollamaExe: ollamaIn(target) }); return this.runtime.start();
     },
     cancelInstall: async () => this.installing?.abort(),
     hardware: async (): Promise<HardwareStatus> => this.hardware.live(this.runtime.get().state === 'running' ? await this.client.loaded().catch(() => []) : []),

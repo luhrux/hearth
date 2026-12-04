@@ -5,6 +5,10 @@ declare global { interface Window { hearth: Bridge } }
 /** Typed access to the engine: every call travels over the one checked channel of the preload script. */
 export const api = new Proxy({}, { get: (_t, name: string) => (...args: unknown[]) => window.hearth.call(name, args) }) as Api;
 export const native = window.hearth;
+export const WINDOWS = native.platform === 'win32';
+export const LINUX = native.platform === 'linux';
+export const SYSTEM = WINDOWS ? 'Windows' : LINUX ? 'Linux' : 'macOS';
+export const SHELL = WINDOWS ? 'PowerShell' : 'Bash';
 
 export const bytes = (n: number) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${Math.round(n / 1e6)} MB` : n >= 1e3 ? `${Math.round(n / 1e3)} KB` : `${n} B`);
 export const gib = (n: number) => `${(n / 1073741824).toFixed(1)} GB`;

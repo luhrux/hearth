@@ -76,7 +76,7 @@ Find these under Settings, Pictures and speech.
 | | What you need |
 | --- | --- |
 | Look at pictures, screenshots and websites | A model that can see. The Library marks them with Pictures. |
-| Read answers aloud | Nothing. The voices installed in Windows are used. |
+| Read answers aloud | Nothing. The voices of the system are used. Linux needs Speech Dispatcher. |
 | Dictate, and write down recordings | A speech program on this computer, such as the server of [whisper.cpp](https://github.com/ggml-org/whisper.cpp) |
 | Create pictures | A picture program on this computer, such as Stable Diffusion WebUI Forge started with `--api` |
 
@@ -113,7 +113,7 @@ Themes can be exported and shared. CSS from somebody else does nothing until you
 Under Settings, Tools and MCP you can add:
 
 - **MCP servers.** These are programs that give the assistant more abilities. Each of their tools stays off until you switch it on.
-- **Your own tools.** A name, a description and a PowerShell command. Values are available as variables.
+- **Your own tools.** A name, a description and a PowerShell command, or Bash on Linux. Values are available as variables.
 
 ## Keyboard
 

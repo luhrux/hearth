@@ -79,7 +79,20 @@ Memories are short sentences in SQLite with a category and, if needed, a project
 
 `models/recommend.ts` combines that with `catalog.json`, the installed models and the benchmark results. It is one function without side effects. [How models are chosen](MODELS.md) explains the rules.
 
-Adapters for Linux and macOS exist and are tested with recorded output. The rest of the app, above all the commands and their checks, is made for Windows.
+Adapters for Linux and macOS exist and are tested with recorded output.
+
+## Commands on Windows and Linux
+
+Both systems answer the same questions, so the rest of the app does not have to know the difference. `platform/os.ts` says which one it is.
+
+| | Windows | Linux |
+| --- | --- | --- |
+| Reading a command | `security/commands.ts`, with PowerShell's own parser | `security/bash.ts`, our own reader, which never runs anything |
+| Judging it | `security/commands.ts` | `security/posix.ts` |
+| Shared rules | `security/rules.ts`: git, npm, pip, downloads, Hearth's own data, paths | the same |
+| Ending programs | `taskkill` for the process tree | Each command has a process group of its own |
+
+The reader for Bash knows the parts of the language that commands normally use. Anything else, such as `case` or functions, becomes an error, and an error always leads to a question.
 
 ## Model servers
 

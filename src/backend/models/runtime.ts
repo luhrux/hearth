@@ -2,14 +2,24 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { pipeline } from 'node:stream/promises';
+import { createZstdDecompress } from 'node:zlib';
 import type { AppEvent, RuntimeStatus, Settings } from '@shared/types';
 import { safeEnv } from '../security/redact';
 import { killTree } from '../tools/processes';
+import { ollamaIn, WINDOWS } from '../platform/os';
 import type { OllamaClient } from './ollama';
 
 const RELEASE = 'v0.40.19';
 /** The official files this computer needs. Cards from AMD need an extra part. */
-export const packages = (arch: string, amd: boolean): [file: string, label: string][] => (arch === 'arm64' ? [['ollama-windows-arm64.zip', 'Ollama']] : [['ollama-windows-amd64.zip', 'Ollama'], ...(amd ? [['ollama-windows-amd64-rocm.zip', 'the part for AMD graphics cards'] as [string, string]] : [])]);
+export const packages = (arch: string, amd: boolean, platform: NodeJS.Platform = process.platform): [file: string, label: string][] => (platform === 'linux' ? [[`ollama-linux-${arch === 'arm64' ? 'arm64' : 'amd64'}.tar.zst`, 'Ollama'], ...(amd && arch !== 'arm64' ? [['ollama-linux-amd64-rocm.tar.zst', 'the part for AMD graphics cards'] as [string, string]] : [])] : arch === 'arm64' ? [['ollama-windows-arm64.zip', 'Ollama']] : [['ollama-windows-amd64.zip', 'Ollama'], ...(amd ? [['ollama-windows-amd64-rocm.zip', 'the part for AMD graphics cards'] as [string, string]] : [])]);
+
+/** Uses the tar of the system. The Linux files are packed with zstd, which not every tar can read, so that is undone here. */
+async function unpack(file: string, dir: string, signal: AbortSignal) {
+  const zst = file.endsWith('.zst'); const t = spawn(WINDOWS ? path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe') : 'tar', ['-xf', zst ? '-' : file, '-C', dir], { windowsHide: true, signal, stdio: [zst ? 'pipe' : 'ignore', 'ignore', 'ignore'] });
+  const done = new Promise<void>((x, no) => { t.on('error', no); t.on('close', (c) => (c === 0 ? x() : no(new Error('The download could not be unpacked.')))); });
+  await Promise.all([done, zst ? pipeline(fs.createReadStream(file), createZstdDecompress(), t.stdin!, { signal }) : undefined]);
+}
 
 /** Starts, stops and installs the private Ollama server. It only listens on this computer. */
 export class OllamaRuntime {
@@ -32,7 +42,7 @@ export class OllamaRuntime {
     fs.mkdirSync(s.modelsDir, { recursive: true }); fs.mkdirSync(path.dirname(this.logFile), { recursive: true });
     const log = fs.openSync(this.logFile, 'w');
     this.child = spawn(s.ollamaExe, ['serve'], {
-      windowsHide: true, stdio: ['ignore', log, log],
+      windowsHide: true, detached: !WINDOWS, stdio: ['ignore', log, log],
       env: safeEnv({ OLLAMA_HOST: new URL(s.ollamaUrl).host, OLLAMA_MODELS: s.modelsDir, OLLAMA_FLASH_ATTENTION: '1', OLLAMA_KV_CACHE_TYPE: 'q8_0', OLLAMA_NUM_PARALLEL: '1', OLLAMA_MAX_LOADED_MODELS: '1', OLLAMA_NO_CLOUD: '1', ...(s.integratedGpu ? { OLLAMA_IGPU_ENABLE: '1' } : {}), ...(s.spreadGpus ? { OLLAMA_SCHED_SPREAD: '1' } : {}) }),
     });
     fs.closeSync(log);
@@ -72,14 +82,14 @@ export class OllamaRuntime {
         await new Promise<void>((x, no) => out.end((e?: Error | null) => (e ? no(e) : x())));
         if (hash.digest('hex') !== want) throw new Error('The download does not match the official checksum, so it was not installed.');
         say(`Unpacking ${label}`, got, total);
-        await new Promise<void>((x, no) => { const t = spawn(path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe'), ['-xf', zip, '-C', dir], { windowsHide: true, signal }); t.on('error', no); t.on('close', (c) => (c === 0 ? x() : no(new Error('The download could not be unpacked.')))); });
+        await unpack(zip, dir, signal);
         fs.rmSync(zip, { force: true });
       }
-      if (!fs.existsSync(path.join(dir, 'ollama.exe'))) throw new Error('The download does not contain ollama.exe.');
+      if (!fs.existsSync(ollamaIn(dir))) throw new Error('The download does not contain Ollama.');
       fs.writeFileSync(path.join(dir, '.version'), RELEASE);
       await this.stop();
       // Only ever replace a folder that holds an earlier Ollama, never some other folder the user picked.
-      if (fs.existsSync(target)) { if (fs.readdirSync(target).length && !fs.existsSync(path.join(target, 'ollama.exe'))) throw new Error(`${target} is not empty and does not hold Ollama.`); fs.rmSync(target, { recursive: true, force: true }); }
+      if (fs.existsSync(target)) { if (fs.readdirSync(target).length && !fs.existsSync(ollamaIn(target))) throw new Error(`${target} is not empty and does not hold Ollama.`); fs.rmSync(target, { recursive: true, force: true }); }
       fs.renameSync(dir, target);
       this.emit({ type: 'install', status: 'Installed', completed: got, total: got, done: true, error: '' });
     } catch (e) {

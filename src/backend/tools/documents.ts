@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fold } from '../platform/os';
 import { editExcel, toExcel, type Cell } from '../documents/excel';
 import { markdown, picture, pictureNames, toHtml, type Picture, type Pictures } from '../documents/markdown';
 import { DOCUMENTS, readDocument } from '../documents/read';
@@ -10,7 +11,7 @@ import { clip } from '../services/text';
 import { access, show, writeBytes } from './filesystem';
 import { fail, ok, type Tool, type ToolContext, type ToolResult } from './types';
 
-const MAX = 60 * 1048576; const ext = (p: string) => path.extname(p).toLowerCase(); const key = (p: string) => p.toLowerCase();
+const MAX = 60 * 1048576; const ext = (p: string) => path.extname(p).toLowerCase(); const key = fold;
 /** Opens a file for a tool, after the same checks as every other file. */
 async function load(ctx: ToolContext, input: unknown, tool: string, max = MAX): Promise<{ path: string; bytes: Buffer } | { path?: undefined; error: string }> {
   const r = await access(ctx, input, 'read', tool); if (r.error !== undefined) return { error: r.error };

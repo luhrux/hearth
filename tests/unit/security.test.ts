@@ -10,7 +10,9 @@ import { tmp } from './helpers';
 const ws = tmp('hearth-sec-');
 const judge = async (command: string, extra: object = {}) => classifyCommand(command, await parseCommand(command), { workspace: ws, roots: [ws], mode: 'auto', internet: true, created: new Set(), downloads: new Set(), ...extra });
 
-describe('command rules', () => {
+const WINDOWS = process.platform === 'win32';
+// posix.test.ts checks the rules for Bash on every system.
+describe.runIf(WINDOWS)('command rules', () => {
   it.each(['npm install', 'npm run build', 'node test.mjs', 'git status', 'git add -A; git commit -m "first"', 'Get-ChildItem -Recurse | Select-Object Name', 'python -m venv .venv', '.\\.venv\\Scripts\\python.exe -m pip install flask',
     'New-Item -ItemType Directory src', 'Set-Content a.txt "hi"', '"x" > out.txt', 'Get-Content a.txt | Select-String error', 'cargo build --release', 'Start-Sleep 1', 'Remove-Item -Recurse -Force node_modules', 'npx tsc --noEmit', '[math]::Round(3.2)', 'node --version 2>&1', 'curl.exe http://localhost:3000/api',
     'Invoke-RestMethod -Method Post -Uri http://localhost:3000/x -Body "{}"', 'npm run dev 2>$null', 'netstat -ano | findstr 3456', 'Start-Process index.html', 'Start-Process http://localhost:3000', 'Start-Process node -ArgumentList "server.js" -WindowStyle Hidden', 'ii .', `& "${process.env.LOCALAPPDATA}\\Programs\\Python\\Python313\\python.exe" -m unittest`])('runs without asking: %s', async (c) => { const v = await judge(c); expect(v, JSON.stringify(v)).toMatchObject({ risk: 'safe' }); });
@@ -35,8 +37,8 @@ describe('command rules', () => {
 
 describe('paths', () => {
   it('resolves relative paths inside the workspace', () => expect(resolvePath('src/a.ts', ws)).toBe(path.join(ws, 'src', 'a.ts')));
-  it.each(['\\\\server\\share', '\\\\?\\C:\\x', 'a.txt:stream', 'CON', 'x\0y', '', 5])('refuses %j', (p) => expect(() => resolvePath(p, ws)).toThrow());
-  it('follows junctions, so a link cannot lead out unnoticed', () => { const out = tmp(); const link = path.join(ws, 'link'); execFileSync('cmd.exe', ['/c', 'mklink', '/J', link, out]); expect(resolvePath('link/new/file.txt', ws)).toBe(path.join(realPath(out), 'new', 'file.txt')); });
+  it.runIf(WINDOWS).each(['\\\\server\\share', '\\\\?\\C:\\x', 'a.txt:stream', 'CON', 'x\0y', '', 5])('refuses %j', (p) => expect(() => resolvePath(p, ws)).toThrow());
+  it('follows junctions, so a link cannot lead out unnoticed', () => { const out = tmp(); const link = path.join(ws, 'link'); if (WINDOWS) execFileSync('cmd.exe', ['/c', 'mklink', '/J', link, out]); else fs.symlinkSync(out, link); expect(resolvePath('link/new/file.txt', ws)).toBe(path.join(realPath(out), 'new', 'file.txt')); });
   it('knows where credentials live', () => { for (const p of ['C:\\Users\\a\\.ssh\\config', 'C:\\p\\.env', 'C:\\p\\.env.local', 'C:\\p\\server.pem']) expect(isSensitive(p), p).toBe(true); for (const p of ['C:\\p\\.env.example', 'C:\\p\\src\\environment.ts', 'C:\\p\\keyboard.ts']) expect(isSensitive(p), p).toBe(false); });
 });
 

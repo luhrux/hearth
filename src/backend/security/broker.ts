@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import path from 'node:path';
 import type { AppEvent, PermissionAnswer, PermissionRequest, Question, QuestionRequest } from '@shared/types';
 
 export class Cancelled extends Error { constructor() { super('Stopped by the user.'); this.name = 'Cancelled'; } }
@@ -16,7 +17,7 @@ export class Broker {
     if (rules.has(rule)) return true;
     // A folder approval covers everything below that folder.
     const m = /^(read|write|cmdread|cmdpath):(.+)$/.exec(rule);
-    return !!m && [...rules].some((r) => r.startsWith(`${m[1]}:`) && (m[2] + '\\').startsWith(r.slice(m[1].length + 1).replace(/\\$/, '') + '\\'));
+    return !!m && [...rules].some((r) => r.startsWith(`${m[1]}:`) && (m[2] + path.sep).startsWith(r.slice(m[1].length + 1).replace(/[\\/]$/, '') + path.sep));
   }
   addRule(conversationId: string, rule: string) { const s = this.rules.get(conversationId) ?? new Set(); s.add(rule); this.rules.set(conversationId, s); }
   clearRules(conversationId: string) { this.rules.delete(conversationId); }

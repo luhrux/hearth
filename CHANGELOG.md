@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0
+
+- **A first version for Linux,** as AppImage, deb, rpm and tar.gz. It is experimental.
+- Commands on Linux are Bash. They are read and judged before they run, with the same rules as on Windows.
+- What a command leaves running on Linux ends with it, and stopping a program also stops everything it started.
+- The browser the assistant uses for testing now runs in its own sandbox.
+- Hearth asks before git is told to start another program.
+
 ## 0.2.1
 
 - Hearth starts even when another program has damaged its settings. Damaged or forbidden values go back to standard, and a message says which ones.

@@ -1,7 +1,7 @@
 {
   "name": "hearth",
   "productName": "Hearth",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "A private AI assistant that runs on your own computer and does real work",
   "author": "Luhrux",
   "license": "MIT",
@@ -14,7 +14,9 @@
     "test": "vitest run",
     "build": "npm run typecheck && electron-vite build",
     "dist": "npm run build && electron-builder --win --publish never",
+    "dist:linux": "npm run build && electron-builder --linux --publish never",
     "live": "vitest run --config vitest.live.config.ts agent",
+    "live:runtime": "vitest run --config vitest.live.config.ts runtime",
     "test:installed": "vitest run --config vitest.live.config.ts installed",
     "test:app": "vitest run --config vitest.app.config.ts",
     "notices": "node scripts/notices.mjs"
@@ -89,6 +91,21 @@
       "icon": "build-resources/icon.ico",
       "artifactName": "Hearth-${version}-portable-${arch}.${ext}"
     },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb",
+        "rpm",
+        "tar.gz"
+      ],
+      "executableName": "hearth",
+      "syncDesktopName": true,
+      "icon": "build-resources/icon.png",
+      "category": "Utility",
+      "synopsis": "A private AI assistant on your own computer",
+      "maintainer": "Luhrux <luhrux@users.noreply.github.com>",
+      "artifactName": "Hearth-${version}-linux-${arch}.${ext}"
+    },
     "nsis": {
       "oneClick": false,
       "perMachine": false,
@@ -117,6 +134,9 @@
     "assistant",
     "agent",
     "electron",
-    "windows"
-  ]
+    "windows",
+    "linux"
+  ],
+  "homepage": "https://github.com/luhrux/hearth",
+  "desktopName": "hearth.desktop"
 }

@@ -3,7 +3,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { extractTextCalls } from '../../src/backend/models/ollama';
 import { compressOutput, lineChange } from '../../src/backend/services/text';
-import { call, setup, tmp, type Reply } from './helpers';
+import { call, setup, tmp, type Reply, sh } from './helpers';
 
 let s: Awaited<ReturnType<typeof setup>>;
 const start = async (replies: Reply[], settings?: object) => (s = await setup(replies, settings));
@@ -70,7 +70,7 @@ describe('agent loop', () => {
   });
 
   it('stops a running command at once and leaves a valid history', async () => {
-    await start([call('run_command', { command: 'Start-Sleep 60' }), { content: 'continued' }]);
+    await start([call('run_command', { command: sh('Start-Sleep 60', 'sleep 60') }), { content: 'continued' }]);
     await s.engine.api.sendMessage(s.id, 'go');
     await new Promise((r) => setTimeout(r, 2500)); const t = Date.now();
     await s.engine.api.stop(s.id); expect(Date.now() - t).toBeLessThan(6000);
@@ -139,13 +139,13 @@ describe('files', () => {
   });
 
   it('never changes Windows folders or .git, even with approval', async () => {
-    await start([call('write_file', { path: 'C:\\Windows\\x.txt', content: 'x' }), call('write_file', { path: '.git/config', content: 'x' }), { content: 'ok' }]); const asked = s.answer(true); await s.say('go');
+    await start([call('write_file', { path: sh('C:\\Windows\\x.txt', '/etc/x.txt'), content: 'x' }), call('write_file', { path: '.git/config', content: 'x' }), { content: 'ok' }]); const asked = s.answer(true); await s.say('go');
     expect(asked).toHaveLength(0); expect(s.results().every((m) => !m.meta.ok)).toBe(true);
   });
 
   it('hides credentials from the model and protects them from being overwritten', async () => {
     const key = `sk-ant-${'z'.repeat(40)}`;
-    await start([call('read_file', { path: 'config.js' }), call('run_command', { command: 'Get-Content config.js' }), call('write_file', { path: 'config.js', content: 'k = "[hidden credential]"' }), { content: 'ok' }]);
+    await start([call('read_file', { path: 'config.js' }), call('run_command', { command: sh('Get-Content config.js', 'cat config.js') }), call('write_file', { path: 'config.js', content: 'k = "[hidden credential]"' }), { content: 'ok' }]);
     fs.writeFileSync(s.file('config.js'), `const k = "${key}";`); await s.say('go');
     expect(JSON.stringify(s.fake.requests)).not.toContain(key); expect(s.read('config.js')).toContain(key); expect(s.results()[2].meta.ok).toBe(false);
   });
@@ -172,14 +172,19 @@ describe('commands', () => {
     expect((await s.engine.api.openConversation(s.id)).processes[0].running).toBe(false);
   });
 
-  it('ends a command that takes too long', async () => { await start([call('run_command', { command: 'Start-Sleep 60', timeout: 5 }), { content: 'ok' }]); await s.say('go'); expect(s.results()[0].content).toContain('stopped after 5 seconds'); });
+  it.runIf(process.platform !== 'win32')('ends what a command leaves running, and everything a background program started', async () => {
+    const gone = async (f: string) => { const pid = Number(s.read(f)); for (let i = 0; i < 40; i++) { try { process.kill(pid, 0); } catch { return true; } await new Promise((r) => setTimeout(r, 100)); } return false; };
+    await start([call('run_command', { command: 'sleep 300 & echo $! > a.pid; echo started' }), call('run_command', { command: 'bash -c "sleep 300 & echo \\$! > b.pid; echo up; wait"', background: true, wait_for: 'up' }), { content: 'ok' }]); s.answer(true);
+    await s.say('go'); expect(s.results()[0].content).toContain('started'); expect(await gone('a.pid')).toBe(true); expect(await gone('b.pid')).toBe(false); await s.engine.api.stopProcess((await s.engine.api.openConversation(s.id)).processes[0].id); expect(await gone('b.pid')).toBe(true);
+  });
+  it('ends a command that takes too long', async () => { await start([call('run_command', { command: sh('Start-Sleep 60', 'sleep 60'), timeout: 5 }), { content: 'ok' }]); await s.say('go'); expect(s.results()[0].content).toContain('stopped after 5 seconds'); });
 
-  it('handles accents, emoji and PowerShell errors', async () => {
-    await start([call('write_file', { path: 'é.txt', content: 'café 🎉' }), call('run_command', { command: 'Get-Content é.txt' }), call('run_command', { command: 'Get-Item nothing-here' }), { content: 'ok' }]); await s.say('go');
+  it('handles accents, emoji and errors of the shell', async () => {
+    await start([call('write_file', { path: 'é.txt', content: 'café 🎉' }), call('run_command', { command: sh('Get-Content é.txt', 'cat é.txt') }), call('run_command', { command: sh('Get-Item nothing-here', 'ls nothing-here') }), { content: 'ok' }]); await s.say('go');
     expect(s.results()[1].content).toContain('café 🎉'); expect(s.results()[2].meta.ok).toBe(false);
   });
 
-  it('tells the model when the user refuses', async () => { await start([call('run_command', { command: 'Remove-Item -Recurse src' }), { content: 'ok' }]); fs.mkdirSync(s.file('src')); s.answer(false); await s.say('go'); expect(s.results()[0].content).toContain('did not allow'); expect(fs.existsSync(s.file('src'))).toBe(true); expect(s.engine.db.logs()[0].decision).toBe('denied'); });
+  it('tells the model when the user refuses', async () => { await start([call('run_command', { command: sh('Remove-Item -Recurse src', 'rm -r src') }), { content: 'ok' }]); fs.mkdirSync(s.file('src')); s.answer(false); await s.say('go'); expect(s.results()[0].content).toContain('did not allow'); expect(fs.existsSync(s.file('src'))).toBe(true); expect(s.engine.db.logs()[0].decision).toBe('denied'); });
 
   it('shrinks noisy output but keeps errors', () => {
     const noisy = [...Array.from({ length: 3000 }, (_, i) => `line ${i} of the build log`), 'ERROR: something broke at foo.ts:12', ...Array.from({ length: 3000 }, (_, i) => `more ${i} of the log`)].join('\n'); const out = compressOutput(noisy);
@@ -248,7 +253,7 @@ describe('extensions', () => {
 
   it('passes values to custom tools as data, never as code', async () => {
     await start([call('shout', { text: "a'; Write-Output INJECTED; '$(1+1)" }), { content: 'ok' }]); s.answer(true);
-    await s.engine.api.saveCustomTool({ id: '', name: 'shout', description: 'Print in capitals', parameters: [{ name: 'text', description: 'Text' }], command: 'Write-Output $text.ToUpper()', enabled: true });
+    await s.engine.api.saveCustomTool({ id: '', name: 'shout', description: 'Print in capitals', parameters: [{ name: 'text', description: 'Text' }], command: sh('Write-Output $text.ToUpper()', 'echo "${text^^}"'), enabled: true });
     await s.say('go'); expect(s.results()[0].content).toContain("A'; WRITE-OUTPUT INJECTED; '$(1+1)");
     await expect(s.engine.api.saveCustomTool({ id: '', name: 'read_file', description: 'x', parameters: [], command: 'x', enabled: true })).rejects.toThrow('already exists');
   });

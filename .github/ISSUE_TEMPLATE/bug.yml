@@ -29,8 +29,8 @@ body:
   - type: input
     id: windows
     attributes:
-      label: Windows version
-      placeholder: Windows 11 25H2
+      label: Windows version or Linux distribution
+      placeholder: Windows 11 25H2, or Fedora 43 with GNOME
   - type: input
     id: model
     attributes:

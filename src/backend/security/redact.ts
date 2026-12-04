@@ -23,5 +23,11 @@ export function safeEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
     if (/^(ELECTRON_|NODE_OPTIONS$|OLLAMA_|VITEST|VITE_|npm_)/i.test(k)) continue;
     env[k] = v;
   }
+  // An AppImage puts its own files in front of those of the system, which would break other programs.
+  const app = process.env.APPDIR;
+  if (process.platform === 'linux' && app) {
+    for (const k of ['PATH', 'LD_LIBRARY_PATH', 'XDG_DATA_DIRS', 'GSETTINGS_SCHEMA_DIR']) { const v = env[k]?.split(':').filter((d) => d && !d.startsWith(app)).join(':'); if (v) env[k] = v; else delete env[k]; }
+    for (const k of ['APPDIR', 'APPIMAGE', 'ARGV0', 'OWD']) delete env[k];
+  }
   return { ...env, ...extra };
 }

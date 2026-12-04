@@ -1,6 +1,6 @@
 # Hearth
 
-**A private AI assistant for Windows that does real work on your computer.** It plans, edits files, runs commands, tests what it built in a browser, reads and writes documents, and fixes its own mistakes. The AI model runs on your own hardware. There is no account, no API key, no cloud model and no telemetry.
+**A private AI assistant for Windows and Linux that does real work on your computer.** It plans, edits files, runs commands, tests what it built in a browser, reads and writes documents, and fixes its own mistakes. The AI model runs on your own hardware. There is no account, no API key, no cloud model and no telemetry.
 
 You do not have to know anything about local AI. Hearth looks at your computer, says which model fits and why, and installs it when you agree.
 
@@ -21,7 +21,7 @@ You do not have to know anything about local AI. Hearth looks at your computer, 
 
 ## What you need
 
-Windows 10 22H2 or Windows 11 on a 64-bit processor. Any graphics card helps, but none is required.
+Windows 10 22H2 or Windows 11, or a current Linux distribution with a desktop, on a 64-bit processor. The Linux version is new and experimental. Any graphics card helps, but none is required.
 
 | Your computer | What to expect |
 | --- | --- |
@@ -31,11 +31,11 @@ Windows 10 22H2 or Windows 11 on a 64-bit processor. Any graphics card helps, bu
 
 A model needs between 1 and 25 GB of disk space, very large ones more. Hearth shows the size before every download.
 
-Hearth has been tested on one computer with an NVIDIA RTX 3060. Other hardware is covered by simulated tests and by what Ollama supports, so [reports from other computers](CONTRIBUTING.md#reporting-hardware) are very welcome. Linux and macOS are not supported yet.
+Hearth has been tested on one computer with an NVIDIA RTX 3060. Other hardware is covered by simulated tests and by what Ollama supports, so [reports from other computers](CONTRIBUTING.md#reporting-hardware) are very welcome. macOS is not supported yet.
 
 ## Install
 
-### From a release
+### Windows, from a release
 
 Download `Hearth-Setup-x.y.z.exe` from the Releases page and run it. It installs for your Windows account and needs no administrator rights. At the first start Hearth offers to install Ollama, the program that runs the models, and recommends a model. Both are downloaded from their official sources after you agree.
 
@@ -43,7 +43,23 @@ The installer is not signed, so Windows may show a warning.
 
 **Portable:** unpack `Hearth-x.y.z-portable-x64.zip` anywhere and start `Hearth.exe`. To also keep conversations, models and settings in that folder, create an empty folder named `HearthData` next to `Hearth.exe` first.
 
-### From the source
+### Linux, from a release
+
+| File | For | How |
+| --- | --- | --- |
+| `Hearth-x.y.z-linux-amd64.deb` | Debian, Ubuntu, Mint, Pop!_OS | `sudo apt install ./Hearth-x.y.z-linux-amd64.deb` |
+| `Hearth-x.y.z-linux-x86_64.rpm` | Fedora | `sudo dnf install ./Hearth-x.y.z-linux-x86_64.rpm` |
+| `Hearth-x.y.z-linux-x86_64.AppImage` | Other distributions | Make it executable and start it |
+| `Hearth-x.y.z-linux-x64.tar.gz` | Everything else, such as Arch | Unpack it and start `hearth` |
+
+Ollama and a model are offered at the first start, as on Windows, and need no administrator rights. Conversations and settings are in `~/.config/Hearth`.
+
+- **The AppImage or the tar.gz does not start on Ubuntu 24.04 or newer:** these versions forbid the sandbox of Chromium to programs that were not installed. Use the `.deb`. Do not start Hearth with `--no-sandbox`, because that removes a protection.
+- **Testing websites** needs Chromium, Google Chrome, Edge or Brave.
+- **Variables of MCP servers** can only be saved with a password store such as GNOME Keyring or KWallet.
+- **Reading aloud** needs Speech Dispatcher and a voice.
+
+### Windows, from the source
 
 Open PowerShell in this folder and run:
 
@@ -65,7 +81,7 @@ This installs what is missing, builds the app, installs it for your account and 
 
 Conversations, files and hardware details stay on your computer. Hearth uses the internet only to download Ollama and models you chose, and for web searches and websites the assistant opens. You can switch that off, and the addresses are shown in the title bar.
 
-**Hearth is not a sandbox.** Programs it starts run with your own Windows rights. Read [what it does and does not protect against](docs/SECURITY.md#what-it-does-not-protect-against) before you use it with important files. Local models also make more mistakes than the large cloud models, so check important results.
+**Hearth is not a sandbox.** Programs it starts run with your own rights. Read [what it does and does not protect against](docs/SECURITY.md#what-it-does-not-protect-against) before you use it with important files. Local models also make more mistakes than the large cloud models, so check important results.
 
 ## Documentation
 

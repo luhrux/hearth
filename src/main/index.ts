@@ -5,14 +5,18 @@ import { activeTheme } from '@shared/appearance';
 import { isBusy, type AppEvent } from '@shared/types';
 import { Engine } from '../backend/engine';
 import { stopCommandChecker } from '../backend/security/commands';
+import { openAtLogin } from './autostart';
 import { host } from './host';
 
 app.setName('Hearth');
 // Tests use their own folder, so they never touch the real conversations.
 // A folder called "HearthData" next to the program makes it portable: everything is kept in there.
-const portable = path.join(path.dirname(app.getPath('exe')), 'HearthData');
+// An AppImage runs from a temporary folder, so there the place of the file itself counts.
+const portable = path.join(path.dirname(process.env.APPIMAGE || app.getPath('exe')), 'HearthData');
 app.setPath('userData', process.env.HEARTH_DATA_DIR || (app.isPackaged && fs.existsSync(portable) ? portable : path.join(app.getPath('appData'), 'Hearth')));
 app.setAppUserModelId('com.luhrux.hearth');
+// Chromium only reads aloud on Linux when it is told to use the speech service of the system.
+if (process.platform === 'linux') app.commandLine.appendSwitch('enable-speech-dispatcher');
 
 let win: BrowserWindow | null = null;
 let engine: Engine | null = null;
@@ -68,8 +72,8 @@ function registerIpc(e: Engine) {
   handle('api', async (name: string, args: unknown[]) => {
     if (!Object.hasOwn(api, name)) throw new Error('Unknown request.');
     const out = await api[name](...args);
-    // Windows keeps the list of programs that start with it, so a changed setting is passed on.
-    if (name === 'updateSettings' && typeof (args[0] as { openAtLogin?: unknown })?.openAtLogin === 'boolean' && app.isPackaged) app.setLoginItemSettings({ openAtLogin: e.settings.get().openAtLogin });
+    // The system keeps the list of programs that start with it, so a changed setting is passed on.
+    if (name === 'updateSettings' && typeof (args[0] as { openAtLogin?: unknown })?.openAtLogin === 'boolean' && app.isPackaged) openAtLogin(e.settings.get().openAtLogin);
     return out;
   });
   handle('pick-folder', async (title: string) => (await dialog.showOpenDialog(win!, { title, properties: ['openDirectory', 'createDirectory'] })).filePaths[0] ?? null);
@@ -78,7 +82,7 @@ function registerIpc(e: Engine) {
   handle('open-folder', async (p: string) => { const err = path.isAbsolute(p) ? await shell.openPath(`${p}${path.sep}`) : 'Not a folder'; if (err) throw new Error(err); });
   handle('open-link', (url: string) => { if (/^https?:\/\//.test(url)) return shell.openExternal(url); });
   const color = (c: unknown) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c);
-  handle('chrome', (symbol: string, bg: string) => { if (color(symbol) && color(bg)) { win?.setBackgroundColor(bg); if (process.platform === 'win32') win?.setTitleBarOverlay({ color: '#00000000', symbolColor: symbol, height: 44 }); } });
+  handle('chrome', (symbol: string, bg: string) => { if (color(symbol) && color(bg)) { win?.setBackgroundColor(bg); if (process.platform !== 'darwin') win?.setTitleBarOverlay({ color: '#00000000', symbolColor: symbol, height: 44 }); } });
   // The interface never reads or writes files itself. The user chooses every one of these in a system dialog.
   handle('save-text', async (name: string, text: string, kind: string) => {
     const { filePath } = await dialog.showSaveDialog(win!, { defaultPath: path.join(app.getPath('documents'), String(name).replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-').slice(0, 120)), filters: [{ name: kind, extensions: [path.extname(name).slice(1) || 'txt'] }] });

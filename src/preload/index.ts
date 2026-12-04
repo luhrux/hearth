@@ -7,6 +7,7 @@ const ask = async (channel: string, ...args: unknown[]) => {
   return r.value;
 };
 const bridge = {
+  platform: process.platform,
   call: (name: string, args: unknown[]) => ask('api', name, args),
   onEvent: (fn: (e: AppEvent) => void) => { const l = (_: unknown, e: AppEvent) => fn(e); ipcRenderer.on('event', l); return () => { ipcRenderer.removeListener('event', l); }; },
   pickFolder: (title: string): Promise<string | null> => ask('pick-folder', title),

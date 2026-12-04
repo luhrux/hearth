@@ -126,7 +126,11 @@ describe('Safe storage', () => {
     const b = open(host); expect(b.db.mcpServers()[0].env.KEY).toMatch(/^sealed:1:/); expect((await b.api.listMcp())[0].env).toEqual(server.env); const id = b.db.mcpServers()[0].id; await b.api.approveMcpTool(id, 'read', true); expect(JSON.stringify(b.db.mcpServers())).not.toContain('my-secret');
     b.db.saveMcpServer({ ...b.db.mcpServers()[0], env: { KEY: 'sealed:1:broken' } }); await b.shutdown(); const c = open(host); const s = (await c.api.listMcp())[0]; expect(s.env.KEY).toBe(''); expect(s.error).toContain('KEY'); await c.shutdown();
   });
+  it('refuses such values when nothing can be encrypted', async () => {
+    const e = new Engine({ dataDir: tmp(), emit: () => undefined, trash: async () => undefined, host: { noSeal: 'No password store.' } }); await expect(e.api.saveMcp(server)).rejects.toThrow('No password store.'); expect(e.db.mcpServers()).toEqual([]);
+    await e.api.saveMcp({ ...server, env: {} }); expect(e.db.mcpServers()).toHaveLength(1); await e.shutdown();
+  });
 });
 
-it('gets the right runtime files for each kind of computer', () => { expect(packages('x64', false).map((p) => p[0])).toEqual(['ollama-windows-amd64.zip']); expect(packages('x64', true).map((p) => p[0])).toEqual(['ollama-windows-amd64.zip', 'ollama-windows-amd64-rocm.zip']); expect(packages('arm64', true)).toHaveLength(1); });
+it('gets the right runtime files for each kind of computer', () => { expect(packages('x64', false, 'win32').map((p) => p[0])).toEqual(['ollama-windows-amd64.zip']); expect(packages('x64', true, 'win32').map((p) => p[0])).toEqual(['ollama-windows-amd64.zip', 'ollama-windows-amd64-rocm.zip']); expect(packages('arm64', true, 'win32')).toHaveLength(1); expect(packages('x64', true, 'linux').map((p) => p[0])).toEqual(['ollama-linux-amd64.tar.zst', 'ollama-linux-amd64-rocm.tar.zst']); expect(packages('arm64', true, 'linux').map((p) => p[0])).toEqual(['ollama-linux-arm64.tar.zst']); });
 it('writes archives other programs can open', () => { const f = unzipSync(toExcel([{ name: 'a', rows: [[1]] }])); expect(Object.keys(f)).toContain('[Content_Types].xml'); fs.mkdirSync('logs/documents', { recursive: true }); fs.writeFileSync('logs/documents/test.docx', toWord(`${TEXT}\n\n![dot](a.png)`, new Map([['a.png', picture(PNG)]]))); fs.writeFileSync('logs/documents/test.xlsx', editExcel(toExcel([{ name: 'Costs', rows: [['Item', 'Price', 'Date'], ['Paper', 4.5, '2026-01-31'], ['Sum', '=SUM(B2:B2)', null]] }]), [{ cell: 'B2', value: 5 }])); });

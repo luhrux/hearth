@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import os from 'node:os';
 import { BENCH_PARTS, type BenchmarkResult, type BenchPart } from '@shared/platform';
 import type { LoadedModel, ToolCall } from '@shared/types';
+import { WINDOWS } from '../platform/os';
 import { findCode, runFunction } from './benchcode';
 import type { ChatMessage, ChatRequest, ChatResult, OllamaClient } from './ollama';
 
@@ -10,7 +11,7 @@ export const BENCH_VERSION = 1;
 const tool = (name: string, description: string, properties: Record<string, string>) => ({ type: 'function', function: { name, description, parameters: { type: 'object', properties: Object.fromEntries(Object.entries(properties).map(([k, d]) => [k, { type: 'string', description: d }])), required: Object.keys(properties) } } });
 const TOOLS = [
   tool('read_file', 'Read a text file', { path: 'Path of the file' }), tool('write_file', 'Create or replace a text file', { path: 'Path of the file', content: 'The whole new content' }), tool('delete_file', 'Move a file to the recycle bin', { path: 'Path of the file' }),
-  tool('list_folder', 'List the files in a folder', { path: 'Path of the folder' }), tool('run_command', 'Run a PowerShell command', { command: 'The command' }), tool('web_search', 'Search the web for current information', { query: 'What to search for' }),
+  tool('list_folder', 'List the files in a folder', { path: 'Path of the folder' }), tool('run_command', `Run a ${WINDOWS ? 'PowerShell' : 'Bash'} command`, { command: 'The command' }), tool('web_search', 'Search the web for current information', { query: 'What to search for' }),
 ];
 const arg = (c: ToolCall | undefined, k: string) => String(c?.args[k] ?? '').replace(/\\/g, '/').replace(/^\.\//, '').trim();
 
@@ -109,7 +110,7 @@ export async function runBenchmark(o: BenchOptions, d: BenchDeps, signal: AbortS
       const right = run.out.filter((y, i) => y === JSON.stringify(c.want[i])).length; return { ok: right === c.want.length, detail: `${right} of ${c.want.length} examples were right.` };
     });
     if (parts.includes('tools')) for (const c of TOOL_CHECKS) await check('tools', c.name, async () => {
-      const x = await chat([{ role: 'system', content: 'You are an assistant on a Windows computer. Use the tools to do what the user asks. Do not ask for confirmation.' }, ...c.messages], { tools: TOOLS, think: thinks, maxOutput: thinks ? 2500 : 500 });
+      const x = await chat([{ role: 'system', content: `You are an assistant on a ${WINDOWS ? 'Windows' : 'Linux'} computer. Use the tools to do what the user asks. Do not ask for confirmation.` }, ...c.messages], { tools: TOOLS, think: thinks, maxOutput: thinks ? 2500 : 500 });
       return { ok: c.test(x), detail: x.toolCalls.length ? x.toolCalls.map((t) => `${t.name} ${JSON.stringify(t.args)}`).join(', ') : short(x.content) };
     });
     for (const p of parts) if (p !== 'speed' && p !== 'context') { const l = r.checks.filter((c) => c.part === p); if (l.length) r.scores[p] = Math.round((100 * l.filter((c) => c.ok).length) / l.length); }

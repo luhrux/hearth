@@ -12,7 +12,7 @@ const replies: Reply[] = [
   { thinking: 'The user wants a small tool. I will plan it first.', ...call('update_plan', { steps: [{ title: 'Create the script', status: 'in_progress' }, { title: 'Run it and check the output', status: 'pending' }] }) },
   call('write_file', { path: 'greet/greet.mjs', content: "const name = process.argv[2] ?? 'world';\nconsole.log(`Hello, ${name}!`);\n" }),
   call('run_command', { command: 'node greet/greet.mjs Ann' }),
-  call('run_command', { command: 'Remove-Item -Recurse old-files' }),
+  call('run_command', { command: process.platform === 'win32' ? 'Remove-Item -Recurse old-files' : 'rm -r old-files' }),
   call('ask_user', { questions: [{ question: 'Which language should the greeting use?', options: ['English', 'German', 'Both'] }] }),
   call('update_plan', { steps: [{ title: 'Create the script', status: 'done' }, { title: 'Run it and check the output', status: 'done' }] }),
   { content: 'All steps are done.' },

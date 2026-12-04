@@ -4,7 +4,7 @@ Thank you for helping. Bug reports, measured speeds of other graphics cards, fix
 
 ## Set up
 
-You need Windows 10 22H2 or Windows 11, Node.js 22.12 or newer and Git.
+You need Windows 10 22H2, Windows 11 or Linux, Node.js 22.12 or newer and Git.
 
 ```powershell
 npm ci

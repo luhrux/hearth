@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { ToolRule } from '@shared/types';
-import { api } from './api';
+import { api, SHELL } from './api';
 
 const GROUPS: [string, string[]][] = [
   ['Files', ['list_dir', 'read_file', 'write_file', 'edit_file', 'search_files', 'manage_path', 'project_overview', 'search_project']], ['Documents and data', ['read_document', 'create_document', 'edit_document', 'sqlite_query', 'view_image', 'generate_image', 'transcribe_audio']], ['Commands', ['run_command', 'process']], ['Internet', ['web_search', 'web_fetch', 'browser']], ['Memory', ['remember', 'recall']],
@@ -11,7 +11,7 @@ const FIXED = new Set(['update_plan', 'ask_user']);
 const WORDS: Record<string, [string, string]> = {
   list_dir: ['List folders', 'See which files and folders exist'], read_file: ['Read files', 'Read text files'], write_file: ['Create files', 'Create files or replace them completely'], edit_file: ['Edit files', 'Change parts of existing files'], search_files: ['Search files', 'Find files by name or by text inside them'], manage_path: ['Move and delete', 'Create folders, move, copy, rename, or put something into the recycle bin'], project_overview: ['Look over a project', 'Languages, scripts, dependencies and Git state'], search_project: ['Search the project', 'Find the parts of a project that belong to a topic'],
   read_document: ['Read documents', 'PDF, Word, Excel and similar files'], create_document: ['Create documents', 'PDF, Word and Excel files'], edit_document: ['Change documents', 'Word and Excel files, keeping their formatting'], sqlite_query: ['Read databases', 'Look into SQLite files and change them'], view_image: ['Look at pictures', 'Open a picture or screenshot, for models that see'], generate_image: ['Create pictures', 'Through your own local picture service'], transcribe_audio: ['Write down speech', 'Through your own local speech service'],
-  run_command: ['Run commands', 'PowerShell, Git, package managers, tests and other programs'], process: ['Background programs', 'Start, watch and stop programs such as servers'], web_search: ['Search the web', 'Send a search to a search engine'], web_fetch: ['Read web pages', 'Load a page or file from the internet'], browser: ['Use a browser', 'Open, click and test pages in a separate browser'], remember: ['Remember', 'Save something to the memory'], recall: ['Look in the memory', 'Find saved memories and earlier conversations'],
+  run_command: ['Run commands', `${SHELL}, Git, package managers, tests and other programs`], process: ['Background programs', 'Start, watch and stop programs such as servers'], web_search: ['Search the web', 'Send a search to a search engine'], web_fetch: ['Read web pages', 'Load a page or file from the internet'], browser: ['Use a browser', 'Open, click and test pages in a separate browser'], remember: ['Remember', 'Save something to the memory'], recall: ['Look in the memory', 'Find saved memories and earlier conversations'],
 };
 export const toolName = (n: string) => { if (WORDS[n]) return WORDS[n][0]; const t = n.replace(/^mcp_/, '').replace(/_/g, ' '); return t[0].toUpperCase() + t.slice(1); };
 

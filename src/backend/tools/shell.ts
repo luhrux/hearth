@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fold, WINDOWS } from '../platform/os';
 import { classifyCommand, downloadedNames, parseCommand, translateChains } from '../security/commands';
 import { redact } from '../security/redact';
 import { compressOutput } from '../services/text';
@@ -16,7 +17,7 @@ export function noteHost(ctx: ToolContext, host: string) {
 /** Checks a command against the rules and asks the user when needed. Returns a refusal, or null when it may run. */
 export async function authorize(ctx: ToolContext, command: string, cwd: string, tool = 'run_command'): Promise<string | null> {
   const facts = await parseCommand(command);
-  if (facts.errors.length && !facts.commands.length) return `PowerShell cannot read this command: ${facts.errors.slice(0, 2).join(' ')}`;
+  if (facts.errors.length && !facts.commands.length) return `${WINDOWS ? 'PowerShell' : 'Hearth'} cannot read this command: ${facts.errors.slice(0, 2).join(' ')}`;
   const v = classifyCommand(command, facts, {
     workspace: cwd, roots: ctx.roots, mode: ctx.conversation.mode, internet: ctx.services.settings().internet, created: ctx.state.created, downloads: ctx.state.downloads, dataDir: ctx.services.dataDir,
   });
@@ -33,17 +34,19 @@ export async function authorize(ctx: ToolContext, command: string, cwd: string, 
 }
 
 const HINTS: [RegExp, string][] = [
+  [/command not found/i, 'That program is not installed or not on PATH. Check the spelling, or look for it with command -v.'],
+  [/externally-managed-environment/i, 'This system protects its shared Python packages. Use a virtual environment: python3 -m venv .venv, then .venv/bin/python -m pip install ...'],
   [/is not recognized as the name of a cmdlet/i, 'That program is not installed or not on PATH. Check the spelling, or look for it with Get-Command.'],
   [/EADDRINUSE|address already in use/i, 'The port is taken. Use another port, or stop your earlier background process.'],
   [/Cannot find module|ERR_MODULE_NOT_FOUND/i, 'A module is missing. Check the import path, or install the package.'],
-  [/ModuleNotFoundError/i, 'A Python package is missing. Use a virtual environment: python -m venv .venv, then .\\.venv\\Scripts\\python -m pip install ...'],
+  [/ModuleNotFoundError/i, 'A Python package is missing. Use a virtual environment: ' + (WINDOWS ? 'python -m venv .venv, then .\\.venv\\Scripts\\python -m pip install ...' : 'python3 -m venv .venv, then .venv/bin/python -m pip install ...')],
   [/missing the terminator/i, 'PowerShell could not read the quotes. Put longer code in a file and run the file.'],
 ];
 
 export const shellTools: Tool[] = [
   {
     name: 'run_command',
-    description: 'Run a Windows PowerShell 5.1 command and get its output and exit code. Programs must not wait for keyboard input. Set background for servers, watchers and windows that stay open.',
+    description: `Run a ${WINDOWS ? 'Windows PowerShell 5.1' : 'Bash'} command and get its output and exit code. Programs must not wait for keyboard input. Set background for servers, watchers and windows that stay open.`,
     parameters: {
       type: 'object', required: ['command'],
       properties: {
@@ -55,7 +58,7 @@ export const shellTools: Tool[] = [
     title: (a) => String(a.command ?? '').split('\n')[0].slice(0, 120),
     run: async (a, ctx) => {
       if (typeof a.command !== 'string' || !a.command.trim()) return fail('command is required.');
-      const command = translateChains(a.command.trim());
+      const command = WINDOWS ? translateChains(a.command.trim()) : a.command.trim();
       const dir = await access(ctx, a.cwd || '.', 'read', 'run_command');
       if (dir.error !== undefined) return fail(dir.error);
       if (!fs.existsSync(dir.path) || !fs.statSync(dir.path).isDirectory()) return fail(`The folder ${a.cwd} does not exist.`);
@@ -79,7 +82,7 @@ export const shellTools: Tool[] = [
       if (r.output.length > out.length + 3000) {
         const f = path.join(ctx.services.dataDir, 'outputs', `${ctx.callId}.txt`);
         fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, r.output);
-        ctx.state.grantedFiles.add(f.toLowerCase()); out += `\n[full output: ${f}]`;
+        ctx.state.grantedFiles.add(fold(f)); out += `\n[full output: ${f}]`;
       }
       const took = `${(r.ms / 1000).toFixed(1)}s`;
       if (r.timedOut) return fail(`The command was stopped after ${limit / 1000} seconds. If it is a server or stays open, run it with background. If it waits for input, pass the answers as options.\n${out}`, 'timed out');
@@ -88,7 +91,7 @@ export const shellTools: Tool[] = [
         return { ok: false, content: `Exit code ${r.exitCode} (${took})\n${out || '(no output)'}${hint ? `\nHint: ${hint}` : ''}`, summary: `exit ${r.exitCode}, ${took}` };
       }
       // Installing packages or looking around does not prove that changed code works.
-      if (/\b(test|build|run|start|check|lint)\b|\b(node|python|py|tsc|cargo|dotnet|go|gcc|g\+\+|javac?)(\.exe)?\s|[\\/][\w.-]+\.(exe|ps1|bat|cmd)\b/i.test(command) && !/\bpip\b|--version/.test(command)) ctx.state.unverified.clear();
+      if (/\b(test|build|run|start|check|lint)\b|\b(node|python|py|tsc|cargo|dotnet|go|gcc|g\+\+|javac?)(\.exe)?\s|[\\/][\w.-]+\.(exe|ps1|bat|cmd|sh)\b|(^|[;&|]\s*)\.\/[\w./-]+|\bpython3\s/i.test(command) && !/\bpip\b|--version/.test(command)) ctx.state.unverified.clear();
       return ok(`Exit code 0 (${took})\n${out || '(no output)'}`, `exit 0, ${took}`);
     },
   },

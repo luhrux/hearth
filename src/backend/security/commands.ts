@@ -1,19 +1,11 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import os from 'node:os';
 import path from 'node:path';
-import type { PermissionMode, Risk } from '@shared/types';
-import { isOwn, mentionsOwn, OWN, ownScripts } from './own';
-import { expand, isInside, isSensitive, realPath } from './paths';
-
-export interface CommandFacts {
-  errors: string[];
-  commands: { name: string; args: string[]; dynamic: boolean }[];
-  /** Static calls such as "IO.File::Delete" and instance calls such as ".Kill". */
-  members: string[];
-  redirects: string[];
-  strings: string[];
-}
-export interface Verdict { risk: Risk; reasons: string[]; rule: string | null }
+import type { Risk } from '@shared/types';
+import { fold, WINDOWS } from '../platform/os';
+import { parseBash } from './bash';
+import { classifyPosix } from './posix';
+import { expand, isInside, realPath } from './paths';
+import { base, DEV, devRules, own, READ_SUB, set, verdict, type CommandContext, type CommandFacts, type Verdict } from './rules';
 
 // Parses with PowerShell's own parser. Commands are never executed here: each arrives as base64 data on one line of stdin,
 // and one line of JSON goes back. The helper stays open because starting PowerShell takes about a second.
@@ -63,6 +55,7 @@ export function stopCommandChecker() { helper?.child.kill(); helper = null; }
 
 /** A command that cannot be checked is never run, so every failure here is an error for the caller. */
 export async function parseCommand(command: string): Promise<CommandFacts> {
+  if (!WINDOWS) return parseBash(command);
   const h = getHelper(); let timer: NodeJS.Timeout | undefined;
   const line = await new Promise<string>((resolve, reject) => {
     h.waiting.push({ resolve, reject });
@@ -90,7 +83,6 @@ export function translateChains(command: string): string {
   return parts.reduceRight((rest, part) => (rest ? `${part}; if ($?) { ${rest} }` : part), '');
 }
 
-const set = (s: string) => new Set(s.toLowerCase().split(/\s+/));
 const ALIASES: Record<string, string> = Object.fromEntries(Object.entries({
   'remove-item': 'rm del erase rd ri rmdir', 'get-childitem': 'ls dir gci', 'get-content': 'cat gc type', 'set-content': 'sc', 'copy-item': 'cp copy cpi', 'move-item': 'mv move mi', 'rename-item': 'ren rni',
   'new-item': 'ni md mkdir', 'set-location': 'cd chdir sl', 'push-location': 'pushd', 'pop-location': 'popd', 'invoke-expression': 'iex', 'invoke-webrequest': 'iwr wget curl', 'invoke-restmethod': 'irm', 'start-process': 'start saps', 'stop-process': 'kill spps',
@@ -101,15 +93,6 @@ const ALIASES: Record<string, string> = Object.fromEntries(Object.entries({
 const READ = set(`get-childitem get-content get-item get-itemproperty get-location get-process get-service get-command get-help get-date get-filehash get-ciminstance get-wmiobject get-computerinfo get-psdrive get-volume get-nettcpconnection get-history get-member get-variable get-random get-alias get-host get-acl
   select-object select-string where-object sort-object measure-object group-object format-table format-list format-wide out-string out-null out-host compare-object test-path test-connection test-netconnection resolve-path join-path split-path convertto-json convertfrom-json convertto-csv convertfrom-csv convertto-html import-csv
   write-output write-host write-error write-warning write-verbose set-location push-location pop-location start-sleep foreach-object where.exe whoami hostname tree findstr find more systeminfo tasklist ipconfig netstat nvidia-smi ver fc.exe get-uiculture get-culture get-timezone receive-job get-job wait-job`);
-const READ_SUB: Record<string, RegExp> = {
-  git: /^(status|log|diff|show|branch(\s+(-a|-v|-vv|--list|-r))*$|remote(\s+-v)?$|rev-parse|ls-files|describe|blame|shortlog|config\s+(--get|--list|-l)|tag(\s+-l)?$|stash\s+list|--version)/i,
-  npm: /^(ls|list|view|outdated|-v|--version|root|prefix|config\s+get)/i, node: /^(-v|--version)$/i, python: /^(-V|--version)$/i, py: /^(-V|--version|-0p?)$/i, pip: /^(list|show|freeze|--version|-V)/i, cargo: /^(--version|-V|tree|metadata)/i,
-  rustc: /^(--version|-V)/i, dotnet: /^(--version|--info|--list-sdks|--list-runtimes)/i, winget: /^(list|search|show|--version)/i, gh: /^(--version|auth status|repo view|pr (list|view|status|diff|checks)|issue (list|view|status)|run (list|view))/i, go: /^(version|env$|list)/i,
-};
-// Tools whose normal job is to change files inside the folder they run in.
-const DEV = set(`npm npx pnpm yarn bun node deno tsc tsx vite eslint prettier jest vitest mocha webpack rollup esbuild electron electron-builder electron-vite next nuxt astro
-  python python3 py pip pip3 uv poetry pytest ruff black mypy flask uvicorn django-admin pyinstaller pipenv virtualenv cargo rustc rustfmt clippy-driver go gofmt java javac mvn gradle gradlew dotnet msbuild csc gcc g++ clang clang++ cl cmake make ninja ctest
-  git sqlite3 php composer ruby gem bundle rake lua love godot ffmpeg ffprobe magick tar 7z docker-compose pandoc typst`);
 const WRITE = set(`new-item set-content add-content out-file copy-item move-item rename-item tee-object export-csv export-clixml expand-archive compress-archive set-variable new-object new-guid new-timespan start-process invoke-item invoke-webrequest invoke-restmethod start-job clear-host cls set-strictmode import-module remove-variable
   set-psdebug stop-job remove-job xcopy robocopy attrib icacls`);
 const BLOCKED = set(`format-volume format format.com clear-disk initialize-disk remove-partition new-partition set-disk diskpart bcdedit vssadmin wbadmin reagentc manage-bde disable-bitlocker set-mppreference add-mppreference remove-mppreference uninstall-windowsfeature disable-computerrestore mimikatz takeown`);
@@ -120,11 +103,6 @@ const SHELLS = set('powershell powershell.exe pwsh pwsh.exe cmd cmd.exe bash bas
 const DISPOSABLE = set('node_modules __pycache__ .pytest_cache .mypy_cache .ruff_cache .next .vite .turbo coverage .parcel-cache');
 const SAFE_TYPES = /^(system\.)?(math|string|char|int|int32|int64|double|decimal|bool|byte|datetime|datetimeoffset|timespan|guid|convert|array|regex|text\.regularexpressions\.regex|text\.encoding|text\.utf8encoding|io\.path|console|version|uri|globalization\.\w+|collections\.[\w.[\]]+|diagnostics\.stopwatch|bitconverter|net\.dns|runtime\.interopservices\.runtimeinformation|random)::/i;
 const RISKY_MEMBER = /^\.(delete|kill|terminate|downloadstring|downloadfile|downloaddata|uploadstring|uploadfile|uploaddata|uploadvalues|invokeverb|shellexecute|setaccesscontrol|sendmail|send|sendasync|postasync|putasync|invokescript|invokecommand|addscript|create|moveto|copyto|encrypt)$/i;
-const INLINE_RISK = /\b(rmtree|rmSync|unlinkSync|unlink|rmdir|os\.remove|removedirs|shutil\.move|child_process|subprocess|os\.system|winreg|ctypes|execSync|spawnSync|eval\(|exec\()/;
-
-export interface CommandContext { workspace: string; roots: string[]; mode: PermissionMode; internet: boolean; created: Set<string>; downloads: Set<string>; /** The folder with Hearth's own data. */ dataDir?: string }
-
-const base = (n: string) => path.win32.basename(n).toLowerCase().replace(/\.(exe|cmd|bat|ps1)$/i, '');
 const DOCUMENT = /\.(html?|txt|md|pdf|png|jpe?g|gif|svg|webp|bmp|csv|json|xml|log|mp[34]|wav|ogg|docx|xlsx|pptx)$/i;
 const LAUNCH_PARAMS = ['filepath', 'path', 'literalpath', 'argumentlist', 'args', 'workingdirectory', 'windowstyle', 'verb', 'redirectstandardoutput', 'redirectstandarderror', 'redirectstandardinput', 'credential', 'environment', 'erroraction', 'ea'];
 /** What Start-Process and Invoke-Item really start, so it gets the same checks as a command typed directly. Null when that cannot be known. */
@@ -145,18 +123,8 @@ const installed = (p: string) => [process.env.ProgramFiles, process.env['Program
 
 const looksLikePath = (s: string) => /^(["']?)([a-z]:[\\/]|~([\\/]|$)|\\\\|\.\.([\\/]|$)|\$env:\w+|\$home|%\w+%)/i.test(s) || /[\\/]\.\.([\\/]|$)/.test(s);
 
-type Add = (risk: Risk, reason: string, rule?: string | null) => void;
-/** Keeps commands away from Hearth's own data and its running programs. */
-export function own(raw: string, f: CommandFacts, ctx: CommandContext, add: Add) {
-  const words = [...f.strings, ...f.redirects, ...f.commands.flatMap((c) => [c.name, ...c.args])].map((s) => s.replace(/^["']|["']$/g, '')).filter((s) => s && s.length < 400);
-  if (f.commands.some((c) => /^(stop-process|kill|spps|taskkill|pkill|killall)$/i.test(base(c.name)) && /\b(hearth|ollama)\b/i.test(c.args.join(' ')))) add('danger', 'It stops Hearth or the program that runs the AI models.');
-  if (!ctx.dataDir) return; const { dataDir } = ctx;
-  if (mentionsOwn(raw, dataDir) === 'exact' || words.some((w) => !/[\n*?|<>"]/.test(w) && isOwn(realPath(path.resolve(ctx.workspace, expand(w))), dataDir, ctx.roots))) add('blocked', OWN);
-  else if (mentionsOwn(raw, dataDir)) add('danger', "It seems to use Hearth's own data. That can break the app or delete your conversations.");
-  for (const s of ownScripts(words, ctx.workspace, dataDir)) add('danger', `The script ${s} works with Hearth's own data. That can break the app or delete your conversations.`);
-}
-
 export function classifyCommand(raw: string, f: CommandFacts, ctx: CommandContext): Verdict {
+  if (!WINDOWS) return classifyPosix(raw, f, ctx);
   const found: { risk: Risk; reason: string; rule: string | null }[] = [];
   const add = (risk: Risk, reason: string, rule: string | null = null) => { if (!found.some((x) => x.reason === reason)) found.push({ risk, reason, rule }); };
   const inRoots = (p: string) => { const r = realPath(path.resolve(ctx.workspace, expand(p))); return ctx.roots.some((root) => isInside(r, realPath(root))); };
@@ -183,7 +151,7 @@ export function classifyCommand(raw: string, f: CommandFacts, ctx: CommandContex
     if (PRIVILEGED.has(name) || PRIVILEGED.has(bare)) { add('danger', `"${c.name}" changes Windows itself or runs with higher rights.`); continue; }
     if (name === 'remove-item') {
       const targets = c.args.filter((a, i) => !a.startsWith('-') && !/^-(filter|include|exclude|erroraction|ea)$/i.test(c.args[i - 1] ?? ''));
-      const harmless = targets.length > 0 && targets.every((t) => !/[*?$]/.test(t) && inRoots(t) && (DISPOSABLE.has(path.win32.basename(t).toLowerCase()) || ctx.created.has(realPath(path.resolve(ctx.workspace, expand(t))).toLowerCase())));
+      const harmless = targets.length > 0 && targets.every((t) => !/[*?$]/.test(t) && inRoots(t) && (DISPOSABLE.has(path.win32.basename(t).toLowerCase()) || ctx.created.has(fold(realPath(path.resolve(ctx.workspace, expand(t)))))));
       if (!harmless) add('danger', `It permanently deletes: ${targets.join(', ') || 'items from a pipeline'}`);
       continue;
     }
@@ -201,20 +169,7 @@ export function classifyCommand(raw: string, f: CommandFacts, ctx: CommandContex
     if (name === 'start-process' && has(/-v[a-z]*[:\s]\s*["']?runas/i)) { add('danger', 'It asks for administrator rights.'); continue; }
     if (name === 'robocopy' && has(/\/(mir|purge|move|mov)\b/i)) add('danger', 'This robocopy option deletes files.');
     if (name === 'icacls' || name === 'attrib') add('ask', `"${c.name}" changes file permissions or attributes.`);
-    if (tool === 'git') {
-      if (has(/^(-C\s+\S+\s+)?(reset\s+.*--hard|clean\b|checkout\s+(.*\s)?(--|\.)(\s|$)|restore\b|stash\s+(drop|clear)|branch\s+.*-D|push\s+.*(--force|-f\b|--delete|--mirror)|filter-branch|reflog\s+expire|gc\s+.*--prune|update-ref|rebase)/)) add('danger', 'This git command can discard work.');
-      else if (has(/^push\b/)) add('danger', 'It uploads your code to a remote server.');
-      else if (has(/^config\s+.*--(global|system)/)) add('ask', 'It changes your git settings for every project.', 'cmd:git config');
-    }
-    if (bare === 'gh' && !READ_SUB.gh.test(args)) add('danger', 'It acts on your GitHub account.');
-    if (/^(npm|pnpm|yarn|cargo|twine|poetry|gem|dotnet)$/.test(tool) && has(/\b(publish|upload|deploy|login|adduser|token|unpublish)\b/) && !has(/^(run|test|exec)\b/)) add('danger', 'It publishes something or uses an account.');
-    if (/^(npm|pnpm|yarn|bun)$/.test(tool) && has(/(^|\s)(-g|--global)(\s|$)|\bglobal\b/)) add('ask', 'It installs a package for the whole computer, not just this project.', 'cmd:npm -g');
-    if ((/^pip3?$/.test(tool) || (/^(python3?|py)$/.test(tool) && has(/-m\s+pip\b/))) && has(/\b(un)?install\b/) && !/[\\/](\.?venv|env)[\\/]/i.test(c.name) && !/activate/i.test(raw)) add('ask', "It changes the computer's shared Python packages instead of a project environment.", 'cmd:pip install');
-    if (/^(node|deno|bun|python3?|py|ruby|php|perl|lua)$/.test(tool) && has(/(^|\s)(-e|-c|-p|--eval|--print|-r)(\s|$)/) && INLINE_RISK.test(args)) add('ask', 'Its inline code deletes files or starts other programs.');
-    if (/^(invoke-webrequest|invoke-restmethod)$/.test(name) || /^(curl|wget)$/.test(bare)) {
-      if (!ctx.internet && !has(/https?:\/\/(localhost|127\.0\.0\.1)/i)) add('blocked', 'Internet access is switched off in Settings.');
-      if (has(/-(method\s+["']?(post|put|patch|delete)|body|infile|form)\b/i) || has(/(^|\s)(-d|--data\S*|-F|--form\S*|-T|--upload-file|-X\s*(POST|PUT|PATCH|DELETE))(\s|$|@)/)) { if (!has(/https?:\/\/(localhost|127\.0\.0\.1)/i)) add('danger', 'It sends data to another computer on the internet.'); }
-    }
+    devRules(raw, c, tool, ctx, add, name);
     if (isPath || /\.(exe|bat|cmd|ps1|msi)$/i.test(c.name)) {
       if (ctx.downloads.has(path.win32.basename(c.name).toLowerCase())) add('danger', `It runs "${c.name}", which was downloaded during this conversation.`);
       else if (!inRoots(c.name) && !(DEV.has(bare) && (!path.win32.isAbsolute(expand(c.name)) || installed(c.name)))) add('ask', `It runs a program outside the workspace: ${c.name}`, `cmd:${c.name.toLowerCase()}`);
@@ -238,21 +193,7 @@ export function classifyCommand(raw: string, f: CommandFacts, ctx: CommandContex
   // The programs themselves were judged above.
   const programs = new Set(commands.filter((c) => DEV.has(base(c.name)) && installed(c.name)).map((c) => c.name));
   const mentioned = [...f.strings.filter((s) => !programs.has(s)), ...f.redirects, ...f.commands.flatMap((c) => c.args)].map((s) => s.replace(/^["']|["']$/g, '')).filter((s) => s.length < 400);
-  for (const s of mentioned) {
-    if (/^https?:/i.test(s)) continue;
-    if (isSensitive(expand(s)) || isSensitive(`\\${s}`)) add('danger', `It touches a file that usually holds credentials: ${s}`);
-    else if (looksLikePath(s) && !/^\$env:(path|node_env|temp|tmp)$/i.test(s) && !inRoots(s) && !isInside(realPath(expand(s)), os.tmpdir())) {
-      const dir = path.resolve(ctx.workspace, expand(s));
-      add('ask', `It uses a location outside the workspace: ${s}`, `${readOnly ? 'cmdread' : 'cmdpath'}:${dir.toLowerCase()}`);
-    }
-  }
-
-  if (ctx.mode === 'readonly' && !readOnly) return { risk: 'blocked', reasons: ['Read-only mode is on, and this command may change something.'], rule: null };
-  if (ctx.mode === 'ask' && !readOnly && !found.length) add('ask', 'You chose to be asked before every change.', `cmd:${f.commands.map((c) => base(c.name)).join('+')}`);
-  const order: Risk[] = ['safe', 'ask', 'danger', 'blocked'];
-  const risk = found.reduce<Risk>((r, x) => (order.indexOf(x.risk) > order.indexOf(r) ? x.risk : r), 'safe');
-  // One reusable rule only makes sense when there is exactly one thing to approve.
-  return { risk, reasons: found.map((x) => x.reason), rule: risk === 'ask' && found.length === 1 ? found[0].rule : null };
+  return verdict({ f, ctx, found, add, readOnly, mentioned, looksLikePath, inRoots });
 }
 
 /** File names a command saves from the internet, so that running them later is never silent. */
@@ -260,7 +201,8 @@ export function downloadedNames(f: CommandFacts): string[] {
   const out: string[] = [];
   for (const c of f.commands) {
     if (!/^(invoke-webrequest|invoke-restmethod|iwr|irm|curl|wget|start-bitstransfer)$/.test(base(c.name))) continue;
-    c.args.forEach((a, i) => { if (/^(-outfile|-o|--output|-destination)$/i.test(c.args[i - 1] ?? '')) out.push(path.win32.basename(a).toLowerCase()); if (a === '-O') { const u = c.args.find((x) => /^https?:/i.test(x)); if (u) out.push(path.win32.basename(u.split(/[?#]/)[0]).toLowerCase()); } });
+    c.args.forEach((a, i) => { if (/^(-outfile|-o|--output|--output-document|-destination)$/i.test(c.args[i - 1] ?? '')) out.push(path.win32.basename(a).toLowerCase()); if (a === '-O') { const u = c.args.find((x) => /^https?:/i.test(x)); if (u) out.push(path.win32.basename(u.split(/[?#]/)[0]).toLowerCase()); } });
+    if (!WINDOWS && base(c.name) === 'wget' && !c.args.some((a) => /^(-O|--output-document)/.test(a))) for (const u of c.args.filter((a) => /^https?:/i.test(a))) out.push(path.posix.basename(u.split(/[?#]/)[0]).toLowerCase());
   }
   return out;
 }

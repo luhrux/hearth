@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fold } from '../platform/os';
 import { redact } from '../security/redact';
 import { isOwn, OWN } from '../security/own';
 import { isInside, isSensitive, isSystemPath, realPath, resolvePath } from '../security/paths';
@@ -8,7 +9,7 @@ import { hashOf } from './history';
 import { confirm, fail, ok, type Tool, type ToolContext } from './types';
 
 const SKIP = new Set(['node_modules', '.git', '.venv', 'venv', '__pycache__', 'dist', 'build', 'out', 'target', 'bin', 'obj', '.next', '.vite', 'coverage', '.idea', '.vs', '.pytest_cache', '.mypy_cache']);
-const key = (p: string) => p.toLowerCase();
+const key = fold;
 const isBinary = (b: Buffer) => b.subarray(0, 8000).includes(0);
 
 export function show(p: string, ctx: { conversation: { workspace: string } }) {
@@ -28,7 +29,7 @@ export async function access(ctx: ToolContext, input: unknown, need: 'read' | 'w
   if (isOwn(p, ctx.services.dataDir, ctx.roots) && !(need === 'read' && ctx.state.grantedFiles.has(key(p)))) { ctx.decisions.push('blocked'); return { error: `Not allowed: ${OWN}` }; }
   if (need === 'write') {
     if (mode === 'readonly') return { error: 'Read-only mode is on, so files cannot be changed. Tell the user what you would change.' };
-    if (!inside && isSystemPath(p)) return { error: `${p} belongs to Windows or an installed program and is never changed.` };
+    if (!inside && isSystemPath(p)) return { error: `${p} belongs to the system or an installed program and is never changed.` };
     if (/[\\/]\.git([\\/]|$)/i.test(p)) return { error: 'Files inside .git are only changed by git itself.' };
   }
   if (isSensitive(p) && !ctx.state.created.has(key(p)) && !ctx.state.grantedFiles.has(key(p))) {

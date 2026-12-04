@@ -1,8 +1,8 @@
 import { create } from 'zustand';
-import { api } from './api';
+import { api, WINDOWS } from './api';
 import { useStore } from './store';
 
-// --- Reading aloud, with the voices that are installed in Windows
+// --- Reading aloud, with the voices of the system
 
 export const useVoice = create<{ reading: string | null; voices: SpeechSynthesisVoice[] }>(() => ({ reading: null, voices: [] }));
 /** Only voices that work on this computer. Others would send the text to a company. */
@@ -25,7 +25,7 @@ export const useMic = create<{ state: 'off' | 'on' | 'writing'; since: number }>
 const end = () => { rec?.stream.getTracks().forEach((t) => t.stop()); rec = null; useMic.setState({ state: 'off' }); };
 export async function startMic() {
   if (rec) return; let stream: MediaStream;
-  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, noiseSuppression: true, echoCancellation: true } }); } catch (e) { throw new Error((e as Error).name === 'NotFoundError' ? 'No microphone was found.' : 'The microphone cannot be used. Check in the Windows settings, Privacy, Microphone, that desktop apps may use it.'); }
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, noiseSuppression: true, echoCancellation: true } }); } catch (e) { throw new Error((e as Error).name === 'NotFoundError' ? 'No microphone was found.' : `The microphone cannot be used. ${WINDOWS ? 'Check in the Windows settings, Privacy, Microphone, that desktop apps may use it.' : 'Check in the settings of your system that apps may use it.'}`); }
   const r = new MediaRecorder(stream); const me = { r, stream, chunks: [] as Blob[] }; r.ondataavailable = (e) => me.chunks.push(e.data); r.start(); rec = me; useMic.setState({ state: 'on', since: Date.now() });
 }
 export const cancelMic = () => { if (rec) { rec.r.onstop = null; rec.r.stop(); } end(); };

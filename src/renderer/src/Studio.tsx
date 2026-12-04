@@ -21,7 +21,7 @@ function Themes() {
   return <>
     <Segments label="Brightness" value={a.mode} options={{ system: 'Automatic', light: 'Light', dark: 'Dark' }} onChange={(mode) => change((d) => { d.mode = mode; })} />
     <div className="themes" role="radiogroup" aria-label="Theme">{allThemes(a).map((x) => <button key={x.id} role="radio" aria-checked={x.id === t.id} className={x.id === t.id ? 'on' : ''} onClick={() => chooseTheme(x.id)}><Swatch c={x.colors} /><span className="clip">{x.name}</span></button>)}</div>
-    {a.mode === 'system' && <p className="small faint">Light and dark each remember their own theme, and Hearth switches together with Windows.</p>}
+    {a.mode === 'system' && <p className="small faint">Light and dark each remember their own theme, and Hearth switches together with your system.</p>}
     <section className="col"><h3>This theme</h3>
       {mine ? <input aria-label="Theme name" value={name} onChange={(e) => setName(e.target.value)} onBlur={() => name.trim() && name !== t.name && editTheme((x) => { x.name = name.trim().slice(0, 60); })} /> : <p className="small dim">{t.name} comes with Hearth and stays as it is. When you change something, Hearth continues with your own copy.</p>}
       <div className="row wrap"><button className="btn small" onClick={() => duplicateTheme(t.id)}><Copy size={13} />Duplicate</button>

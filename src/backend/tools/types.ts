@@ -13,14 +13,16 @@ export interface Host {
   pdf?: (html: string) => Promise<Buffer>;
   /** Makes a large picture smaller, because the model does not see more in it and it fills the context. */
   shrink?: (picture: Buffer) => Buffer;
-  /** Encrypts with the Windows account, so nobody else can read it. */
+  /** Encrypts with the account of the user, so nobody else can read it. */
   seal?: (text: string) => string; unseal?: (sealed: string) => string;
+  /** Why nothing can be encrypted on this computer. Secret values are then refused. */
+  noSeal?: string;
 }
 export interface Services {
   host: Host;
   db: Database; broker: Broker; memory: MemoryStore; browser: BrowserService; processes: ProcessManager; history: FileHistory; index: ProjectIndex;
   settings: () => Settings; emit: (e: AppEvent) => void; dataDir: string;
-  /** Moves a file or folder to the Windows recycle bin. */
+  /** Moves a file or folder to the recycle bin. */
   trash: (path: string) => Promise<void>;
 }
 /** What the assistant has seen and made in one conversation. Kept in memory, rebuilt as needed. */

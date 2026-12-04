@@ -3,13 +3,14 @@ import os from 'node:os';
 import path from 'node:path';
 import type { Settings, ToolRule } from '@shared/types';
 import type { Database } from '../database/db';
+import { ollamaIn } from '../platform/os';
 
 export const DEFAULT_MODEL = 'qwen3.6:35b-a3b-coding';
 export const defaults = (dataDir: string): Settings => ({
   setupDone: false, model: DEFAULT_MODEL, numCtx: 32768, temperature: 0.6, topP: 0.95, maxOutput: 8192, thinking: true,
   contextBudget: 0.85, maxSteps: 80, maxMinutes: 60, commandTimeoutSec: 180, mode: 'auto', internet: true, browserVisible: false,
   workspaceRoot: path.join(os.homedir(), 'Documents', 'Hearth'), extraFolders: [], instructions: '', memoryEnabled: true, userName: '',
-  ollamaUrl: 'http://127.0.0.1:11500', ollamaExe: path.join(dataDir, 'runtime', 'ollama', 'ollama.exe'), modelsDir: path.join(dataDir, 'models'),
+  ollamaUrl: 'http://127.0.0.1:11500', ollamaExe: ollamaIn(path.join(dataDir, 'runtime', 'ollama')), modelsDir: path.join(dataDir, 'models'),
   browsersDir: path.join(dataDir, 'runtime', 'browsers'), keepAliveMin: 10,
   serverUrl: '', topK: 0, hardware: { gpuMemoryGb: 0, ramGb: 0, cpuOnly: false }, integratedGpu: false, gpuLayers: -1, spreadGpus: false,
   toolRules: {}, shortcuts: {}, startWith: 'new', openAtLogin: false, preloadModel: false,

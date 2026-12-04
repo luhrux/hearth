@@ -8,7 +8,7 @@ import { redact, safeEnv } from '../security/redact';
 import { compressOutput } from '../services/text';
 import { confirm, fail, type Host, type JsonSchema, type Tool } from '../tools/types';
 
-const SEALED = 'sealed:1:'; const lostText = (l: string[]) => `The stored value of ${l.join(', ')} can only be read with the Windows account that saved it. Enter it again.`;
+const SEALED = 'sealed:1:'; const lostText = (l: string[]) => `The stored value of ${l.join(', ')} can only be read with the user account that saved it. Enter it again.`;
 interface Live { client: Client | null; state: McpServerState; schemas: Map<string, JsonSchema> }
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 24) || 'server';
 
@@ -41,6 +41,7 @@ export class McpManager {
     const clean: McpServerConfig = { id: c.id ?? randomUUID(), name: c.name.trim(), transport: c.transport === 'http' ? 'http' : 'stdio', command: c.command ?? '', args: (c.args ?? []).map(String), env: c.env ?? {}, url: c.url ?? '', enabled: !!c.enabled, approvedTools: c.approvedTools ?? [] };
     // A different program behind the same name must earn its approvals again.
     if (old && (old.command !== clean.command || old.url !== clean.url || old.args.join('\0') !== clean.args.join('\0'))) clean.approvedTools = [];
+    if (this.host.noSeal && Object.values(clean.env).some(Boolean)) throw new Error(this.host.noSeal);
     this.store(clean);
     const l = this.live.get(clean.id) ?? { client: null, schemas: new Map(), state: { ...clean, status: 'off' as const, error: '', tools: [] } };
     l.state = { ...l.state, ...clean, tools: l.state.tools.map((t) => ({ ...t, approved: clean.approvedTools.includes(t.name) })) };
@@ -61,7 +62,7 @@ export class McpManager {
     const s = l.state; l.state = { ...s, status: 'connecting', error: '' }; this.publish();
     let stderr = '';
     try {
-      const client = new Client({ name: 'hearth', version: '0.2.1' });
+      const client = new Client({ name: 'hearth', version: '0.3.0' });
       const transport = s.transport === 'http' ? new StreamableHTTPClientTransport(new URL(s.url))
         : new StdioClientTransport({ command: s.command, args: s.args, env: { ...Object.fromEntries(Object.entries(safeEnv()).filter((e): e is [string, string] => typeof e[1] === 'string')), ...s.env }, stderr: 'pipe' });
       if (transport instanceof StdioClientTransport) transport.stderr?.on('data', (d) => { stderr = (stderr + d).slice(-1500); });
