@@ -23,7 +23,9 @@ jobs:
       - run: npm test
       - run: npm run test:app
       - run: npm run dist
+      # PowerShell would take the options with a dot apart.
       - run: npx electron-builder --win nsis --publish never -c.extraMetadata.version=99.0.0 -c.directories.output=release/next
+        shell: bash
       - name: Install Hearth and let it update itself
         shell: pwsh
         run: |
