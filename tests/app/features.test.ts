@@ -9,7 +9,7 @@ import { call, fakeOllama, tmp, type Reply } from '../unit/helpers';
 const shots = path.resolve('logs/shots'); const workspace = tmp('hearth-ui-ws-'); const project = tmp('hearth-shop-'); const dataDir = tmp('hearth-ui-'); const errors: string[] = [];
 let app: ElectronApplication; let page: Page; let fake: Awaited<ReturnType<typeof fakeOllama>>;
 const shot = (n: string) => page.screenshot({ animations: 'disabled', path: path.join(shots, `${n}.png`) }); const look = () => JSON.parse(fs.readFileSync(path.join(dataDir, 'appearance.json'), 'utf8')); const color = (v: string) => page.evaluate((x) => getComputedStyle(document.documentElement).getPropertyValue(x).trim(), v);
-const replies: Reply[] = [{ thinking: 'The user wants to know about the price.', ...call('search_project', { query: 'discount' }) }, { content: 'The discount is calculated in `prices.py`. It is always **5 percent**, and a purple elephant approves it.' }, { content: 'The second answer.' }, { content: 'An answer in the branch.' }, call('list_dir', {}), call('list_dir', { path: '.' }), { content: 'Finished after the pause.' }];
+const replies: Reply[] = [{ thinking: 'The user wants to know about the price.', ...call('search_project', { query: 'discount' }) }, { content: 'The discount is calculated in `prices.py`. It is always **5 percent**, and a purple elephant approves it.' }, { content: 'The second answer.' }, { content: 'An answer in the branch.' }, call('list_dir', {}), { ...call('list_dir', { path: '.' }), delay: 1500 }, { content: 'Finished after the pause.' }];
 
 beforeAll(async () => {
   fs.mkdirSync(shots, { recursive: true }); fs.writeFileSync(path.join(project, 'prices.py'), 'def discount_for(customer):\n    return 5\n'); fs.writeFileSync(path.join(project, 'README.md'), '# Shop'); fake = await fakeOllama(replies);
@@ -54,9 +54,9 @@ it('works in a project, finds text and branches', async () => {
 });
 
 it('pauses and goes on', async () => {
-  await page.keyboard.press('Control+N'); await page.getByText('What shall we make').waitFor(); await page.evaluate(() => { (window as any).hearth.onEvent((e: any) => { if (e.type === 'tool-start') void (window as any).hearth.call('pause', [e.conversationId]); }); });
-  await page.getByLabel('Message', { exact: true }).fill('Look around twice'); await page.keyboard.press('Enter'); await page.getByText('Paused. Nothing happens').waitFor(); await shot('c3-paused'); await page.getByRole('button', { name: 'Go on' }).last().click(); await page.getByText('Finished after the pause.').or(page.getByText('Paused. Nothing happens')).first().waitFor();
-  if (await page.getByText('Paused. Nothing happens').count()) await page.locator('.problem').getByRole('button', { name: 'Go on' }).click(); await page.getByText('Finished after the pause.').waitFor();
+  await page.keyboard.press('Control+N'); await page.getByText('What shall we make').waitFor(); // The second reply takes a moment, because a pause only works while something is running.
+  await page.evaluate(() => { let once = false; (window as any).hearth.onEvent((e: any) => { if (e.type === 'tool-start' && !once) { once = true; void (window as any).hearth.call('pause', [e.conversationId]); } }); });
+  await page.getByLabel('Message', { exact: true }).fill('Look around twice'); await page.keyboard.press('Enter'); await page.getByText('Paused. Nothing happens').waitFor(); await shot('c3-paused'); expect(await page.getByText('Finished after the pause.').count()).toBe(0); await page.getByRole('button', { name: 'Go on' }).last().click(); await page.getByText('Finished after the pause.').waitFor();
 });
 
 it('reaches everything from the keyboard and lets keys be changed', async () => {

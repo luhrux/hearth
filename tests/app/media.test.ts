@@ -31,8 +31,11 @@ it('makes a real PDF and shows pictures in the chat', async () => {
   const { images } = fake.requests[2].messages.at(-1); expect(images).toHaveLength(1);
 });
 
-it('encrypts secrets of MCP servers with the Windows account', async () => {
-  const db = fs.readFileSync(path.join(dataDir, 'hearth.db')).toString('latin1') + (fs.existsSync(path.join(dataDir, 'hearth.db-wal')) ? fs.readFileSync(path.join(dataDir, 'hearth.db-wal')).toString('latin1') : ''); expect(db).toContain('sealed:1:');
+it('encrypts secrets of MCP servers, and takes none where that is impossible', async () => {
+  // Windows can always do it. A Linux without a password store cannot, and then no new secret may be stored.
+  const can = process.platform === 'win32' || await app.evaluate(({ safeStorage }) => safeStorage.isEncryptionAvailable() && !['basic_text', 'unknown'].includes(safeStorage.getSelectedStorageBackend()));
+  if (!can) { expect(await page.evaluate(() => (window as any).hearth.call('saveMcp', [{ name: 'Other', transport: 'stdio', command: 'x', args: [], env: { KEY: 'new-secret-value' }, url: '', enabled: false, approvedTools: [] }]).then(() => 'saved', (e: Error) => e.message))).toMatch(/password|keyring/i); expect(await page.evaluate(async () => (await (window as any).hearth.call('listMcp', [])).length)).toBe(1); return; }
+  const db = fs.readFileSync(path.join(dataDir, 'hearth.db')).toString('latin1') + (fs.existsSync(path.join(dataDir, 'hearth.db-wal')) ? fs.readFileSync(path.join(dataDir, 'hearth.db-wal')).toString('latin1') : ''); expect(db.includes('sealed:1:')).toBe(true);
   expect(await page.evaluate(async () => (await (window as any).hearth.call('listMcp', []))[0].env.NOTES_KEY)).toBe('plain-secret-value');
 });
 

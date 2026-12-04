@@ -33,10 +33,13 @@ jobs:
           $env:HEARTH_UPDATE = (Resolve-Path release/next/Hearth-Setup-99.0.0.exe).Path
           npm run test:update; exit $LASTEXITCODE
       - uses: actions/upload-artifact@v4
-        if: failure()
+        if: always()
         with:
-          name: screenshots
-          path: logs/shots
+          name: windows
+          path: |
+            logs/shots
+            release/Hearth-*.exe
+            release/Hearth-*.zip
           if-no-files-found: ignore
   linux:
     runs-on: ubuntu-24.04
