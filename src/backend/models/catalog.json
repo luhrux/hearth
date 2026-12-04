@@ -1,0 +1,744 @@
+{
+ "version": 1,
+ "updated": "2026-12-04",
+ "source": "registry.ollama.ai",
+ "models": [
+  {
+   "name": "qwen3.8:27b",
+   "label": "Qwen3.8 27B",
+   "maker": "Alibaba",
+   "about": "The strongest model here that still fits on one large graphics card.",
+   "rating": {
+    "general": 91,
+    "reasoning": 93,
+    "coding": 93,
+    "agent": 92
+   },
+   "capabilities": [
+    "thinking",
+    "tools",
+    "vision"
+   ],
+   "quantization": "Q4_K_M",
+   "size": 17741871939,
+   "projector": 931146016,
+   "digest": "f5f1dd8920d4",
+   "architecture": "qwen35",
+   "parameters": 27320697856,
+   "layers": 65,
+   "contextLength": 262144,
+   "experts": 0,
+   "expertsUsed": 0,
+   "cachePerToken": 32768,
+   "expertShare": 0,
+   "lookupShare": 0.0426
+  },
+  {
+   "name": "qwen3.6:27b",
+   "label": "Qwen3.6 27B",
+   "maker": "Alibaba",
+   "about": "A strong all-round model from the generation before Qwen3.8.",
+   "rating": {
+    "general": 86,
+    "reasoning": 87,
+    "coding": 87,
+    "agent": 86
+   },
+   "capabilities": [
+    "thinking",
+    "tools",
+    "vision"
+   ],
+   "quantization": "Q4_K_M",
+   "size": 17769076719,
+   "projector": 931145568,
+   "digest": "415aad607fc2",
+   "architecture": "qwen35",
+   "parameters": 27320697856,
+   "layers": 65,
+   "contextLength": 262144,
+   "experts": 0,
+   "expertsUsed": 0,
+   "cachePerToken": 32768,
+   "expertShare": 0,
+   "lookupShare": 0.0425
+  },
+  {
+   "name": "qwen3.6:35b-a3b",
+   "label": "Qwen3.6 35B A3B",
+   "maker": "Alibaba",
+   "about": "Large but quick, because it only uses a small part of itself for each word.",
+   "rating": {
+    "general": 83,
+    "reasoning": 84,
+    "coding": 82,
+    "agent": 83
+   },
+   "capabilities": [
+    "thinking",
+    "tools",
+    "vision"
+   ],
+   "quantization": "Q4_K_M",
+   "size": 22621314161,
+   "projector": 902821728,
+   "digest": "d372de8e9348",
+   "architecture": "qwen35moe",
+   "parameters": 35505251456,
+   "layers": 41,
+   "contextLength": 262144,
+   "experts": 256,
+   "expertsUsed": 8,
+   "cachePerToken": 10240,
+   "expertShare": 0.9226,
+   "lookupShare": 0.0132
+  },
+  {
+   "name": "qwen3.6:35b-a3b-coding",
+   "label": "Qwen3.6 35B A3B Coding",
+   "maker": "Alibaba",
+   "about": "The same quick model, tuned for writing software.",
+   "rating": {
+    "general": 80,
+    "reasoning": 82,
+    "coding": 86,
+    "agent": 86
+   },
+   "capabilities": [
+    "thinking",
+    "tools",
+    "vision"
+   ],
+   "quantization": "Q4_K_M",
+   "size": 22621314161,
+   "projector": 902821728,
+   "digest": "d372de8e9348",
+   "architecture": "qwen35moe",
+   "parameters": 35505251456,
+   "layers": 41,
+   "contextLength": 262144,
+   "experts": 256,
+   "expertsUsed": 8,
+   "cachePerToken": 10240,
+   "expertShare": 0.9226,
+   "lookupShare": 0.0132
+  },
+  {
+   "name": "qwen3.5:122b",
+   "label": "Qwen3.5 122B A10B",
+   "maker": "Alibaba",
+   "about": "For computers with very much memory.",
+   "rating": {
+    "general": 87,
+    "reasoning": 87,
+    "coding": 86,
+    "agent": 86
+   },
+   "capabilities": [
+    "thinking",
+    "tools",
+    "vision"
+   ],
+   "quantization": "Q4_K_M",
+   "size": 81370035877,
+   "projector": 0,
+   "digest": "93c83617a405",
+   "architecture": "qwen35moe",
+   "parameters": 125086497008,
+   "layers": 48,
+   "contextLength": 262144,
+   "experts": 256,
+   "expertsUsed": 8,
+   "cachePerToken": 12288,
+   "expertShare": 0.9243,
+   "lookupShare": 0.0053
+  },
+  {
+   "name": "qwen3.5:9b",
+   "label": "Qwen3.5 9B",
+   "maker": "Alibaba",
+   "about": "A good balance of quality and size for a common graphics card.",
+   "rating": {
+    "general": 73,
+    "reasoning": 73,
+    "coding": 72,
+    "agent": 74
+   },
+   "capabilities": [
+    "thinking",
+    "tools",
+    "vision"
+   ],
+   "quantization": "Q4_K_M",
+   "size": 6550825373,
+   "projector": 921704832,
+   "digest": "02d45dc1cf45",
+   "architecture": "qwen35",
+   "parameters": 8953803264,
+   "layers": 32,
+   "contextLength": 262144,
+   "experts": 0,
+   "expertsUsed": 0,
+   "cachePerToken": 16384,
+   "expertShare": 0,
+   "lookupShare": 0.1018
+  },
+  {
+   "name": "qwen3.5:4b",
+   "label": "Qwen3.5 4B",
+   "maker": "Alibaba",
+   "about": "Small, but can still use tools and understand images.",
+   "rating": {
+    "general": 62,
+    "reasoning": 61,
+    "coding": 59,
+    "agent": 62
+   },
+   "capabilities": [
+    "thinking",
+    "tools",
+    "vision"
+   ],
+   "quantization": "Q4_K_M",
+   "size": 3324173757,
+   "projector": 675569120,
+   "digest": "a9d0a3e1d8c9",
+   "architecture": "qwen35",
+   "parameters": 4205751296,
+   "layers": 32,
+   "contextLength": 262144,
+   "experts": 0,
+   "expertsUsed": 0,
+   "cachePerToken": 16384,
+   "expertShare": 0,
+   "lookupShare": 0.1977
+  },
+  {
+   "name": "qwen3.5:2b",
+   "label": "Qwen3.5 2B",
+   "maker": "Alibaba",
+   "about": "For simple questions on modest computers.",
+   "rating": {
+    "general": 48,
+    "reasoning": 45,
+    "coding": 42,
+    "agent": 45
+   },
+   "capabilities": [
+    "thinking",
+    "tools",
+    "vision"
+   ],
+   "quantization": "Q8_0",
+   "size": 2683396637,
+   "projector": 671372768,
+   "digest": "e8bf47d40c5b",
+   "architecture": "qwen35",
+   "parameters": 1881825088,
+   "layers": 24,
+   "contextLength": 262144,
+   "experts": 0,
+   "expertsUsed": 0,
+   "cachePerToken": 6144,
+   "expertShare": 0,
+   "lookupShare": 0.27
+  },
+  {
+   "name": "qwen3.5:0.8b",
+   "label": "Qwen3.5 0.8B",
+   "maker": "Alibaba",
+   "about": "Runs almost anywhere. Expect mistakes.",
+   "rating": {
+    "general": 32,
+    "reasoning": 28,
+    "coding": 25,
+    "agent": 26
+   },
+   "capabilities": [
+    "thinking",
+    "tools",
+    "vision"
+   ],
+   "quantization": "Q8_0",
+   "size": 1322069043,
+   "projector": 207346304,
+   "digest": "889ea3b9143c",
+   "architecture": "qwen35",
+   "parameters": 752393024,
+   "layers": 24,
+   "contextLength": 262144,
+   "experts": 0,
+   "expertsUsed": 0,
+   "cachePerToken": 6144,
+   "expertShare": 0,
+   "lookupShare": 0.3373
+  },
+  {
+   "name": "gemma4:31b",
+   "label": "Gemma 4 31B",
+   "maker": "Google",
+   "about": "Strong general model with good language quality.",
+   "rating": {
+    "general": 84,
+    "reasoning": 82,
+    "coding": 79,
+    "agent": 77
+   },
+   "capabilities": [
+    "thinking",
+    "tools",
+    "vision"
+   ],
+   "quantization": "Q4_K_M",
+   "size": 20385457992,
+   "projector": 1200726368,
+   "digest": "cd20f2b3f2e3",
+   "architecture": "gemma4",
+   "parameters": 30697345596,
+   "layers": 60,
+   "contextLength": 262144,
+   "experts": 0,
+   "expertsUsed": 0,
+   "cachePerToken": 40960,
+   "expertShare": 0,
+   "lookupShare": 0.062
+  },
+  {
+   "name": "gemma4:26b",
+   "label": "Gemma 4 26B A4B",
+   "maker": "Google",
+   "about": "Quick for its size, because it only uses a small part of itself for each word.",
+   "rating": {
+    "general": 79,
+    "reasoning": 77,
+    "coding": 74,
+    "agent": 72
+   },
+   "capabilities": [
+    "thinking",
+    "tools",
+    "vision"
+   ],
+   "quantization": "Q4_K_M",
+   "size": 18731025387,
+   "projector": 1194828128,
+   "digest": "a8bdd07a49b8",
+   "architecture": "gemma4",
+   "parameters": 25233142046,
+   "layers": 30,
+   "contextLength": 262144,
+   "experts": 128,
+   "expertsUsed": 8,
+   "cachePerToken": 10240,
+   "expertShare": 0.8488,
+   "lookupShare": 0.046
+  },
+  {
+   "name": "gemma4:12b",
+   "label": "Gemma 4 12B",
+   "maker": "Google",
+   "about": "Good general quality at medium size.",
+   "rating": {
+    "general": 75,
+    "reasoning": 73,
+    "coding": 69,
+    "agent": 68
+   },
+   "capabilities": [
+    "thinking",
+    "tools",
+    "vision"
+   ],
+   "quantization": "Q4_K_M",
+   "size": 8021618699,
+   "projector": 175115616,
+   "digest": "bb722270d543",
+   "architecture": "gemma4",
+   "parameters": 11907350576,
+   "layers": 48,
+   "contextLength": 262144,
+   "experts": 0,
+   "expertsUsed": 0,
+   "cachePerToken": 8192,
+   "expertShare": 0,
+   "lookupShare": 0.1121
+  },
+  {
+   "name": "gemma4:e4b",
+   "label": "Gemma 4 E4B",
+   "maker": "Google",
+   "about": "Made for laptops. Understands images.",
+   "rating": {
+    "general": 64,
+    "reasoning": 60,
+    "coding": 55,
+    "agent": 56
+   },
+   "capabilities": [
+    "thinking",
+    "tools",
+    "vision"
+   ],
+   "quantization": "Q4_K_M",
+   "size": 6583656264,
+   "projector": 991552256,
+   "digest": "370c2879f176",
+   "architecture": "gemma4",
+   "parameters": 7518069290,
+   "layers": 42,
+   "contextLength": 131072,
+   "experts": 0,
+   "expertsUsed": 0,
+   "cachePerToken": 14336,
+   "expertShare": 0,
+   "lookupShare": 0.5226
+  },
+  {
+   "name": "gemma4:e2b",
+   "label": "Gemma 4 E2B",
+   "maker": "Google",
+   "about": "Made for small devices.",
+   "rating": {
+    "general": 52,
+    "reasoning": 47,
+    "coding": 42,
+    "agent": 44
+   },
+   "capabilities": [
+    "thinking",
+    "tools",
+    "vision"
+   ],
+   "quantization": "Q4_K_M",
+   "size": 4587156264,
+   "projector": 986833664,
+   "digest": "6dd7ac24fe13",
+   "architecture": "gemma4",
+   "parameters": 4647450147,
+   "layers": 35,
+   "contextLength": 131072,
+   "experts": 0,
+   "expertsUsed": 0,
+   "cachePerToken": 7168,
+   "expertShare": 0,
+   "lookupShare": 0.6474
+  },
+  {
+   "name": "gpt-oss:120b",
+   "label": "gpt-oss 120B",
+   "maker": "OpenAI",
+   "about": "Strong at reasoning. Needs a lot of memory.",
+   "rating": {
+    "general": 85,
+    "reasoning": 88,
+    "coding": 84,
+    "agent": 84
+   },
+   "capabilities": [
+    "thinking",
+    "tools"
+   ],
+   "quantization": "MXFP4",
+   "size": 65369819443,
+   "projector": 0,
+   "digest": "a5b03e4c678e",
+   "architecture": "gpt-oss",
+   "parameters": 116829156672,
+   "layers": 36,
+   "contextLength": 131072,
+   "experts": 128,
+   "expertsUsed": 4,
+   "cachePerToken": 36864,
+   "expertShare": 0.9513,
+   "lookupShare": 0
+  },
+  {
+   "name": "gpt-oss:20b",
+   "label": "gpt-oss 20B",
+   "maker": "OpenAI",
+   "about": "Quick reasoning model that fits well on 16 GB cards.",
+   "rating": {
+    "general": 72,
+    "reasoning": 77,
+    "coding": 71,
+    "agent": 71
+   },
+   "capabilities": [
+    "thinking",
+    "tools"
+   ],
+   "quantization": "MXFP4",
+   "size": 13793441427,
+   "projector": 0,
+   "digest": "8ecb5d4ad617",
+   "architecture": "gpt-oss",
+   "parameters": 20914757184,
+   "layers": 24,
+   "contextLength": 131072,
+   "experts": 32,
+   "expertsUsed": 4,
+   "cachePerToken": 24576,
+   "expertShare": 0.8065,
+   "lookupShare": 0
+  },
+  {
+   "name": "glm-4.7-flash:q4_K_M",
+   "label": "GLM 4.7 Flash",
+   "maker": "Z.ai",
+   "about": "Quick model for coding and using tools.",
+   "rating": {
+    "general": 77,
+    "reasoning": 78,
+    "coding": 79,
+    "agent": 79
+   },
+   "capabilities": [
+    "thinking",
+    "tools"
+   ],
+   "quantization": "Q4_K_M",
+   "size": 19019270411,
+   "projector": 0,
+   "digest": "9eba2761cf0b",
+   "architecture": "glm4moelite",
+   "parameters": 29943393920,
+   "layers": 47,
+   "contextLength": 202752,
+   "experts": 64,
+   "expertsUsed": 4,
+   "cachePerToken": 15040,
+   "expertShare": 0.9236,
+   "lookupShare": 0
+  },
+  {
+   "name": "qwen3-coder-next:q4_K_M",
+   "label": "Qwen3 Coder Next",
+   "maker": "Alibaba",
+   "about": "Large coding model that uses a small part of itself for each word.",
+   "rating": {
+    "general": 78,
+    "reasoning": 78,
+    "coding": 86,
+    "agent": 85
+   },
+   "capabilities": [
+    "tools"
+   ],
+   "quantization": "Q4_K_M",
+   "size": 51741611333,
+   "projector": 0,
+   "digest": "30e51a7cb1cf",
+   "architecture": "qwen3next",
+   "parameters": 79674391296,
+   "layers": 48,
+   "contextLength": 262144,
+   "experts": 512,
+   "expertsUsed": 10,
+   "cachePerToken": 12288,
+   "expertShare": 0.9723,
+   "lookupShare": 0
+  },
+  {
+   "name": "devstral-small-2:24b",
+   "label": "Devstral Small 2 24B",
+   "maker": "Mistral AI",
+   "about": "Made for exploring and changing code with tools.",
+   "rating": {
+    "general": 72,
+    "reasoning": 70,
+    "coding": 79,
+    "agent": 80
+   },
+   "capabilities": [
+    "tools",
+    "vision"
+   ],
+   "quantization": "Q4_K_M",
+   "size": 15177373679,
+   "projector": 0,
+   "digest": "c580819bed79",
+   "architecture": "mistral3",
+   "parameters": 24011361280,
+   "layers": 40,
+   "contextLength": 393216,
+   "experts": 0,
+   "expertsUsed": 0,
+   "cachePerToken": 81920,
+   "expertShare": 0,
+   "lookupShare": 0.0249
+  },
+  {
+   "name": "ministral-3:14b",
+   "label": "Ministral 3 14B",
+   "maker": "Mistral AI",
+   "about": "European model with good language support.",
+   "rating": {
+    "general": 70,
+    "reasoning": 67,
+    "coding": 66,
+    "agent": 68
+   },
+   "capabilities": [
+    "tools",
+    "vision"
+   ],
+   "quantization": "Q4_K_M",
+   "size": 9082537031,
+   "projector": 0,
+   "digest": "bfb40fc6bb9c",
+   "architecture": "mistral3",
+   "parameters": 13945031680,
+   "layers": 40,
+   "contextLength": 262144,
+   "experts": 0,
+   "expertsUsed": 0,
+   "cachePerToken": 81920,
+   "expertShare": 0,
+   "lookupShare": 0.0416
+  },
+  {
+   "name": "ministral-3:8b",
+   "label": "Ministral 3 8B",
+   "maker": "Mistral AI",
+   "about": "Small model that can use tools and understand images.",
+   "rating": {
+    "general": 63,
+    "reasoning": 60,
+    "coding": 59,
+    "agent": 63
+   },
+   "capabilities": [
+    "tools",
+    "vision"
+   ],
+   "quantization": "Q4_K_M",
+   "size": 6022236102,
+   "projector": 0,
+   "digest": "3ea32f882c99",
+   "architecture": "mistral3",
+   "parameters": 8918026240,
+   "layers": 34,
+   "contextLength": 262144,
+   "experts": 0,
+   "expertsUsed": 0,
+   "cachePerToken": 69632,
+   "expertShare": 0,
+   "lookupShare": 0.0502
+  },
+  {
+   "name": "ministral-3:3b",
+   "label": "Ministral 3 3B",
+   "maker": "Mistral AI",
+   "about": "Very small model that can use tools.",
+   "rating": {
+    "general": 51,
+    "reasoning": 46,
+    "coding": 44,
+    "agent": 48
+   },
+   "capabilities": [
+    "tools",
+    "vision"
+   ],
+   "quantization": "Q4_K_M",
+   "size": 2953840294,
+   "projector": 0,
+   "digest": "910e4bf4e233",
+   "architecture": "mistral3",
+   "parameters": 3849090048,
+   "layers": 26,
+   "contextLength": 262144,
+   "experts": 0,
+   "expertsUsed": 0,
+   "cachePerToken": 53248,
+   "expertShare": 0,
+   "lookupShare": 0.1122
+  },
+  {
+   "name": "nemotron-3-super:120b",
+   "label": "Nemotron 3 Super 120B",
+   "maker": "NVIDIA",
+   "about": "For workstations with very much memory.",
+   "rating": {
+    "general": 84,
+    "reasoning": 86,
+    "coding": 83,
+    "agent": 85
+   },
+   "capabilities": [
+    "thinking",
+    "tools"
+   ],
+   "quantization": "Q4_K_M",
+   "size": 86827833595,
+   "projector": 0,
+   "digest": "0fc53cc990a2",
+   "architecture": "nemotron_h_moe",
+   "parameters": 123611033088,
+   "layers": 88,
+   "contextLength": 262144,
+   "experts": 512,
+   "expertsUsed": 22,
+   "cachePerToken": 4096,
+   "expertShare": 0.9244,
+   "lookupShare": 0
+  },
+  {
+   "name": "granite4:3b",
+   "label": "Granite 4 3B",
+   "maker": "IBM",
+   "about": "Small model that follows instructions and calls tools.",
+   "rating": {
+    "general": 47,
+    "reasoning": 41,
+    "coding": 41,
+    "agent": 47
+   },
+   "capabilities": [
+    "tools"
+   ],
+   "quantization": "Q4_K_M",
+   "size": 2099520968,
+   "projector": 0,
+   "digest": "6c02683809a8",
+   "architecture": "granite",
+   "parameters": 3402836480,
+   "layers": 40,
+   "contextLength": 131072,
+   "experts": 0,
+   "expertsUsed": 0,
+   "cachePerToken": 40960,
+   "expertShare": 0,
+   "lookupShare": 0.1011
+  },
+  {
+   "name": "lfm2.5-thinking:1.2b",
+   "label": "LFM2.5 1.2B Thinking",
+   "maker": "Liquid AI",
+   "about": "Tiny model that thinks before it answers.",
+   "rating": {
+    "general": 38,
+    "reasoning": 40,
+    "coding": 28,
+    "agent": 32
+   },
+   "capabilities": [
+    "thinking",
+    "tools"
+   ],
+   "quantization": "Q4_K_M",
+   "size": 731163420,
+   "projector": 0,
+   "digest": "a7b19185f316",
+   "architecture": "lfm2",
+   "parameters": 1170340608,
+   "layers": 16,
+   "contextLength": 128000,
+   "experts": 0,
+   "expertsUsed": 0,
+   "cachePerToken": 6144,
+   "expertShare": 0,
+   "lookupShare": 0
+  }
+ ]
+}

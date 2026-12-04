@@ -1,11 +1,14 @@
-import { ArrowDown, Check, ChevronDown, ChevronRight, CircleAlert, Copy, File as FileIcon, Globe, Image as ImageIcon, Loader2, PanelLeft, PanelRight, Pencil, Play, RefreshCw, Star, X } from 'lucide-react';
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { Message, PermissionRequest, QuestionRequest, ToolCall } from '@shared/types';
-import { api, native, tokens } from './api';
+import { ArrowDown, Check, ChevronDown, ChevronRight, ChevronUp, CircleAlert, Copy, File as FileIcon, FolderOpen, GitBranch, Globe, Image as ImageIcon, Loader2, PanelLeft, PanelRight, Pencil, Play, RefreshCw, Search, Star, X } from 'lucide-react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { isBusy, type Message, type PermissionRequest, type QuestionRequest, type ToolCall } from '@shared/types';
+import { api, baseName, native, tokens } from './api';
 import { Logo } from './App';
+import { sides, toggleSide } from './commands';
 import { Composer } from './Composer';
+import { useLayout, useLook, useTheme } from './look';
 import { Markdown } from './Markdown';
-import { attempt, reloadCurrent, useStore } from './store';
+import { ModelMenu } from './Menus';
+import { attempt, open, reloadCurrent, useStore } from './store';
 
 const arg = (c: ToolCall, k: string) => String(c.args[k] ?? '');
 function label(c: ToolCall): string {
@@ -22,6 +25,11 @@ function label(c: ToolCall): string {
     case 'web_search': return `Searched the web for "${arg(c, 'query')}"`;
     case 'web_fetch': return `Read ${arg(c, 'url')}`;
     case 'browser': return `Browser: ${arg(c, 'action')} ${arg(c, 'url') || arg(c, 'text')}`;
+    case 'search_project': return `Looked in the project for "${arg(c, 'query')}"`;
+    case 'create_document': return `Created ${arg(c, 'path')}`;
+    case 'view_image': return `Looked at ${arg(c, 'path')}`;
+    case 'generate_image': return `Made a picture: ${arg(c, 'prompt')}`;
+    case 'transcribe_audio': return `Wrote down what is said in ${arg(c, 'path')}`;
     case 'update_plan': return 'Updated the plan';
     case 'ask_user': return 'Asked you a question';
     case 'remember': return `Remembered: ${arg(c, 'content')}`;
@@ -51,20 +59,29 @@ const Tool = memo(({ call, result, title, live }: { call: ToolCall; result?: Mes
   );
 });
 
+/** A group of tool calls. Folded to one line when the theme says so, but never while something runs or after a failure. */
+function Tools({ calls, results, running, output }: { calls: ToolCall[]; results: Map<string, Message>; running: Record<string, string>; output: Record<string, string> }) {
+  const style = useTheme().tools; const [isOpen, setOpen] = useState(false); const active = calls.some((c) => running[c.id] !== undefined); const bad = calls.filter((c) => results.get(c.id)?.meta.ok === false).length; const fold = style === 'folded' && !active;
+  const list = <div className="tools-box">{calls.map((c) => <Tool key={c.id} call={c} result={results.get(c.id)} title={running[c.id]} live={output[c.id]} />)}</div>; if (!fold) return list;
+  return <div className="think"><button onClick={() => setOpen(!isOpen)} aria-expanded={isOpen}>{isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}{calls.length === 1 ? label(calls[0]).slice(0, 90) : `${calls.length} actions`}{bad > 0 && <span style={{ color: 'var(--bad)' }}>{bad} failed</span>}</button>{isOpen && list}</div>;
+}
+
 function Thinking({ text, active }: { text: string; active?: boolean }) {
-  const [isOpen, setOpen] = useState(false); const ref = useRef<HTMLDivElement>(null); useEffect(() => { if (active && ref.current) ref.current.scrollTop = ref.current.scrollHeight; }, [text]);
+  const way = useLayout().thinking; const [own, setOpen] = useState<boolean | null>(null); const isOpen = own ?? way === 'open'; const ref = useRef<HTMLDivElement>(null); useEffect(() => { if (active && ref.current) ref.current.scrollTop = ref.current.scrollHeight; }, [text]);
+  if (way === 'hidden') return null;
   return <div className="think"><button onClick={() => setOpen(!isOpen)} aria-expanded={isOpen}>{isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}{active ? 'Thinking' : 'Thought process'}</button>{isOpen && <div className="body" ref={ref}>{text}</div>}</div>;
 }
 
 const UserMessage = memo(({ m, busy }: { m: Message; busy: boolean }) => {
   const [edit, setEdit] = useState<string | null>(null);
   const save = async () => { const t = edit!; setEdit(null); await attempt(() => api.editMessage(m.conversationId, m.id, t)); await reloadCurrent(); };
+  const inBranch = async () => { const t = edit!; const c = await attempt(() => api.branchConversation(m.conversationId, m.id, t)); if (c) { setEdit(null); await open(c.id); } };
   if (edit !== null) return (
-    <div className="msg-user" style={{ width: '86%' }}><textarea autoFocus rows={Math.min(12, edit.split('\n').length + 1)} value={edit} aria-label="Edit message" onChange={(e) => setEdit(e.target.value)} />
-      <div className="row"><span className="small faint">Later messages are replaced. Files stay as they are.</span><button className="btn small" onClick={() => setEdit(null)}>Cancel</button><button className="btn small primary" disabled={!edit.trim()} onClick={() => void save()}>Send again</button></div></div>
+    <div id={`msg-${m.id}`} className="msg-user" style={{ width: '86%' }}><textarea autoFocus rows={Math.min(12, edit.split('\n').length + 1)} value={edit} aria-label="Edit message" onChange={(e) => setEdit(e.target.value)} />
+      <div className="row wrap" style={{ justifyContent: 'flex-end' }}><span className="small faint">Sending again replaces the later messages. A branch keeps them.</span><button className="btn small" onClick={() => setEdit(null)}>Cancel</button><button className="btn small" disabled={!edit.trim()} onClick={() => void inBranch()}><GitBranch size={13} />Send in a branch</button><button className="btn small primary" disabled={!edit.trim()} onClick={() => void save()}>Send again</button></div></div>
   );
   return (
-    <div className="msg-user">
+    <div id={`msg-${m.id}`} className="msg-user">
       {m.attachments.length > 0 && <div className="chips">{m.attachments.map((a) => <span key={a.path} className="chip" title={a.path}>{a.kind === 'image' ? <ImageIcon size={13} /> : <FileIcon size={13} />}<span className="clip">{a.name}</span></span>)}</div>}
       {m.content && <div className="bubble">{m.content}</div>}
       <div className="acts"><button className="ghost" aria-label="Copy message" title="Copy" onClick={() => void native.copy(m.content)}><Copy size={13} /></button><button className="ghost" disabled={busy} aria-label="Edit message" title="Edit" onClick={() => setEdit(m.content)}><Pencil size={13} /></button></div>
@@ -72,15 +89,17 @@ const UserMessage = memo(({ m, busy }: { m: Message; busy: boolean }) => {
   );
 });
 
-const AiMessage = memo(({ m, results, running, output, last, busy }: { m: Message; results: Map<string, Message>; running: Record<string, string>; output: Record<string, string>; last: boolean; busy: boolean }) => (
-  <div className={`msg-ai ${last ? 'last' : ''} ${m.content ? '' : 'compact'}`}>
+const branch = async (m: Message) => { const c = await attempt(() => api.branchConversation(m.conversationId, m.id)); if (c) await open(c.id); };
+const AiMessage = memo(({ m, results, running, output, last, busy, stats }: { stats: boolean; m: Message; results: Map<string, Message>; running: Record<string, string>; output: Record<string, string>; last: boolean; busy: boolean }) => (
+  <div id={`msg-${m.id}`} className={`msg-ai ${last ? 'last' : ''} ${m.content ? '' : 'compact'}`}>
     {m.thinking && <Thinking text={m.thinking} />}
     {m.content && <Markdown text={m.content} />}
     {m.meta.stopped && <p className="small faint">Stopped by you.</p>}
-    {m.toolCalls.length > 0 && <div className="tools-box">{m.toolCalls.map((c) => <Tool key={c.id} call={c} result={results.get(c.id)} title={running[c.id]} live={output[c.id]} />)}</div>}
+    {m.toolCalls.length > 0 && <Tools calls={m.toolCalls} results={results} running={running} output={output} />}
     {m.content && !m.toolCalls.length && (
-      <div className="acts">
+      <div className={`acts ${stats ? 'stay' : ''}`}>
         <button className="ghost" aria-label="Copy answer" title="Copy" onClick={() => void native.copy(m.content)}><Copy size={13} /></button>
+        <button className="ghost" aria-label="Continue from here in a new conversation" title="Continue from here in a new conversation" onClick={() => void branch(m)}><GitBranch size={13} /></button>
         {last && <button className="ghost" disabled={busy} aria-label="Answer again" title="Answer again" onClick={async () => { await attempt(() => api.regenerate(m.conversationId)); await reloadCurrent(); }}><RefreshCw size={13} /></button>}
         {!!m.meta.outputTokens && <span className="small faint" title={`${m.meta.model}, ${m.meta.promptTokens} tokens read`}>{tokens(m.meta.outputTokens)} tokens, {Math.round(m.meta.tokensPerSecond ?? 0)} per second</span>}
       </div>
@@ -114,23 +133,49 @@ function Questions({ r }: { r: QuestionRequest }) {
 
 const IDEAS = [['Build something', 'Create a small Windows tool that shows my CPU and memory use in a clean window.'], ['Fix a project', 'Look at the project in my workspace, run its tests and fix what is broken.'], ['Make a website', 'Build a dark, modern portfolio website with React and TypeScript, and test it in the browser.'], ['Research', 'Research how Windows handles HDR on external monitors and write a short report with sources.']];
 
+/** Marks matches with the highlighting of the browser itself, so the text of the answers is never changed. */
+function Find({ scroller, text }: { scroller: React.RefObject<HTMLDivElement | null>; text: string }) {
+  const [at, setAt] = useState(0); const [n, setN] = useState(0); const ranges = useRef<Range[]>([]); const messages = useStore((s) => s.messages); const all = CSS.highlights;
+  useEffect(() => {
+    const out: Range[] = []; const q = text.toLowerCase(); const root = scroller.current?.querySelector('.thread');
+    if (q && root) { const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); for (let t = w.nextNode(); t && out.length < 1000; t = w.nextNode()) { const s = t.nodeValue!.toLowerCase(); for (let i = s.indexOf(q); i >= 0; i = s.indexOf(q, i + q.length)) { const r = document.createRange(); r.setStart(t, i); r.setEnd(t, i + q.length); out.push(r); } } }
+    ranges.current = out; setN(out.length); setAt(Math.max(0, out.length - 1)); if (out.length) all.set('found', new Highlight(...out)); else all.delete('found'); return () => { all.delete('found'); all.delete('found-now'); };
+  }, [text, messages]);
+  useEffect(() => { const r = ranges.current[at]; if (!r || !n) { all.delete('found-now'); return; } all.set('found-now', new Highlight(r)); const e = scroller.current!; const b = r.getBoundingClientRect(); const a = e.getBoundingClientRect(); if (b.top < a.top + 60 || b.bottom > a.bottom - 20) e.scrollTop += b.top - a.top - a.height / 3; }, [at, n, text]);
+  const go = (d: number) => n && setAt((at + d + n) % n); const close = () => useStore.setState({ find: null });
+  return <div className="findbar" role="search"><Search size={14} /><input id="find" aria-label="Find in this conversation" placeholder="Find in this conversation" value={text} onChange={(e) => useStore.setState({ find: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); go(e.shiftKey ? 1 : -1); } if (e.key === 'Escape') close(); }} /><span className="small dim num" role="status">{text && (n ? `${at + 1} of ${n}` : 'Nothing')}</span><button className="ghost" aria-label="Earlier match" disabled={!n} onClick={() => go(-1)}><ChevronUp size={15} /></button><button className="ghost" aria-label="Later match" disabled={!n} onClick={() => go(1)}><ChevronDown size={15} /></button><button className="ghost" aria-label="Close the search" onClick={close}><X size={15} /></button></div>;
+}
+
+function Head() {
+  const { current: c, hosts, find } = useStore(); useStore((s) => s.peek); const layout = useLayout(); const studio = useLook((s) => s.studio); const side = sides(window.innerWidth, studio); const busy = isBusy(c);
+  const parts: Record<string, ReactNode> = {
+    workspace: c && <button key="workspace" className="ghost" disabled={busy} aria-label={`Workspace ${c.workspace}`} title={`Workspace: ${c.workspace}\nClick to choose another folder`} onClick={async () => { const d = await native.pickFolder('Choose the workspace'); if (d) await attempt(() => api.updateConversation(c.id, { workspace: d })); }}><FolderOpen size={15} /><span className="clip" style={{ maxWidth: 160 }}>{baseName(c.workspace)}</span></button>,
+    find: c && <button key="find" className={`ghost ${find !== null ? 'on' : ''}`} aria-label="Find in this conversation" title="Find in this conversation" onClick={() => { useStore.setState({ find: find === null ? '' : null }); setTimeout(() => document.getElementById('find')?.focus(), 30); }}><Search size={15} /></button>,
+    model: <ModelMenu key="model" down />, panel: c && !side.panel && <button key="panel" className="ghost" aria-label="Show activity" title="Show activity" onClick={() => toggleSide('panel')}><PanelRight size={16} /></button>,
+  };
+  return <header className="head">
+    {!side.sidebar && <button className="ghost" aria-label="Show sidebar" title="Show sidebar" onClick={() => toggleSide('sidebar')}><PanelLeft size={16} /></button>}
+    {c && <><span className="clip title">{c.title}</span><button className={`ghost ${c.favorite ? 'on' : ''}`} aria-label="Favorite" title="Favorite" onClick={() => void attempt(() => api.updateConversation(c.id, { favorite: !c.favorite }))}><Star size={14} fill={c.favorite ? 'currentColor' : 'none'} /></button></>}
+    <span className="grow" />{hosts.length > 0 && <span className="chip" title={`Websites contacted in this conversation:\n${hosts.join('\n')}`}><Globe size={13} />{hosts.length}</span>}
+    {layout.header.order.filter((k) => !layout.header.hidden.includes(k)).map((k) => parts[k])}
+  </header>;
+}
+
 export function Chat() {
-  const s = useStore(); const { current: c, messages, live } = s; const scroller = useRef<HTMLDivElement>(null); const stick = useRef(true); const [away, setAway] = useState(false); const [shown, setShown] = useState(120);
-  const busy = c?.status === 'running' || c?.status === 'waiting';
+  const s = useStore(); const { current: c, messages, live } = s; const stats = useLayout().stats; const scroller = useRef<HTMLDivElement>(null); const stick = useRef(true); const [away, setAway] = useState(false); const [shown, setShown] = useState(120);
+  const busy = isBusy(c);
   const results = useMemo(() => new Map(messages.filter((m) => m.role === 'tool').map((m) => [m.toolCallId!, m])), [messages]);
   const visible = useMemo(() => messages.filter((m) => m.role !== 'tool'), [messages]); const lastAi = visible.findLast((m) => m.role === 'assistant')?.id;
-  useEffect(() => { stick.current = true; setShown(120); }, [c?.id]);
+  useEffect(() => { stick.current = !s.jump; setShown(s.jump || s.find !== null ? 1e6 : 120); }, [c?.id]);
+  useEffect(() => { if (s.find) setShown(1e6); }, [s.find]);
+  // A result of the search opens the conversation at that message.
+  useEffect(() => { const e = s.jump && document.getElementById(`msg-${s.jump}`); if (!e) return; stick.current = false; e.scrollIntoView({ block: 'center' }); e.classList.add('hit-flash'); useStore.setState({ jump: null }); const t = setTimeout(() => e.classList.remove('hit-flash'), 1800); return () => clearTimeout(t); }, [s.jump, messages, shown]);
   useLayoutEffect(() => { const e = scroller.current; if (e && stick.current) e.scrollTop = e.scrollHeight; }, [messages, live, s.output, s.permissions, s.questions, s.problem, c?.id]);
   const onScroll = () => { const e = scroller.current!; const far = e.scrollHeight - e.scrollTop - e.clientHeight; stick.current = far < 60; setAway(far > 300); };
   return (
     <main className="main">
-      <header className="head">
-        {!s.sidebar && <button className="ghost" aria-label="Show sidebar" title="Show sidebar (Ctrl+B)" onClick={() => useStore.setState({ sidebar: true })}><PanelLeft size={16} /></button>}
-        {c && <><span className="clip title">{c.title}</span><button className={`ghost ${c.favorite ? 'on' : ''}`} aria-label="Favorite" title="Favorite" onClick={() => void attempt(() => api.updateConversation(c.id, { favorite: !c.favorite }))}><Star size={14} fill={c.favorite ? 'currentColor' : 'none'} /></button></>}
-        <span className="grow" />
-        {s.hosts.length > 0 && <span className="chip" title={`Websites contacted in this conversation:\n${s.hosts.join('\n')}`}><Globe size={13} />{s.hosts.length}</span>}
-        {c && !s.panel && <button className="ghost" aria-label="Show activity" title="Show activity (Ctrl+J)" onClick={() => useStore.setState({ panel: true })}><PanelRight size={16} /></button>}
-      </header>
+      <Head />
+      {s.find !== null && <Find scroller={scroller} text={s.find} />}
       {!visible.length && !live ? (
         <div className="grow" style={{ minHeight: 0, overflowY: 'auto' }}><div className="welcome">
           <Logo size={42} /><h1>{s.settings?.userName ? `What shall we make, ${s.settings.userName}?` : 'What shall we make?'}</h1>
@@ -139,14 +184,15 @@ export function Chat() {
       ) : (
         <div className="scroll" ref={scroller} onScroll={onScroll}><div className="thread">
           {visible.length > shown && <button className="btn small" style={{ alignSelf: 'center' }} onClick={() => setShown(shown + 200)}>Show earlier messages</button>}
-          {visible.slice(-shown).map((m) => (m.role === 'user' ? <UserMessage key={m.id} m={m} busy={busy} /> : <AiMessage key={m.id} m={m} results={results} running={m.id === lastAi ? s.running : NONE} output={m.id === lastAi ? s.output : NONE} last={m.id === lastAi && !live} busy={busy} />))}
+          {visible.slice(-shown).map((m) => (m.role === 'user' ? <UserMessage key={m.id} m={m} busy={busy} /> : <AiMessage key={m.id} m={m} results={results} running={m.id === lastAi ? s.running : NONE} output={m.id === lastAi ? s.output : NONE} last={m.id === lastAi && !live} busy={busy} stats={stats} />))}
           {live && <div className="msg-ai">{live.thinking && <Thinking text={live.thinking} active={!live.content} />}{live.content && <Markdown text={live.content} plain />}</div>}
           {s.permissions.map((r) => <Permission key={r.id} r={r} />)}{s.questions.map((r) => <Questions key={r.id} r={r} />)}
-          {c?.status === 'running' && <div className="working" aria-live="polite"><Loader2 size={15} className="spin" /><span className="clip">{s.activity || 'Working'}</span></div>}
+          {c?.status === 'running' && <div className="working" aria-live="polite"><Loader2 size={15} className="spin" /><span className="clip">{s.activity || 'Working'}{s.pausing && ' (pauses after this step)'}</span></div>}
+          {c?.status === 'paused' && <div className="problem calm"><span className="grow">Paused. Nothing happens until you go on.</span><button className="btn small" onClick={() => void attempt(() => api.resume(c.id))}><Play size={13} />Go on</button></div>}
           {c?.status === 'interrupted' && <div className="problem"><CircleAlert size={16} /><span className="grow">{s.problem || 'This task was interrupted.'}</span><button className="btn small" onClick={() => { useStore.setState({ problem: '' }); void attempt(() => api.resume(c.id)); }}><Play size={13} />Continue</button></div>}
         </div></div>
       )}
-      {away && <button className="btn small" style={{ position: 'absolute', bottom: 150, left: '50%', transform: 'translateX(-50%)', zIndex: 5 }} onClick={() => { scroller.current!.scrollTo({ top: scroller.current!.scrollHeight, behavior: 'smooth' }); }}><ArrowDown size={14} />Latest</button>}
+      {away && <button className="btn small latest" onClick={() => { scroller.current!.scrollTo({ top: scroller.current!.scrollHeight, behavior: 'smooth' }); }}><ArrowDown size={14} />Latest</button>}
       <Composer />
     </main>
   );

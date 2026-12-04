@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
-import type { Conversation, CustomTool, FileChange, LogEntry, McpServerConfig, Memory, MemoryCategory, Message, Project, Settings } from '@shared/types';
+import type { BenchmarkResult } from '@shared/platform';
+import type { Conversation, CustomTool, FileChange, FoundMessage, LogEntry, McpServerConfig, Memory, MemoryCategory, Message, Project, ProjectSettings, Settings } from '@shared/types';
 
 // Each entry upgrades the schema by one version. Never edit an entry that has shipped; add a new one.
 const MIGRATIONS = [`
@@ -24,6 +25,12 @@ CREATE TABLE tool_log (id INTEGER PRIMARY KEY, conversation_id TEXT NOT NULL, to
 CREATE TABLE file_changes (id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE, path TEXT NOT NULL, kind TEXT NOT NULL, added INTEGER NOT NULL, removed INTEGER NOT NULL, backup TEXT, after_hash TEXT, reverted INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);
 CREATE TABLE mcp_servers (id TEXT PRIMARY KEY, config TEXT NOT NULL);
 CREATE TABLE custom_tools (id TEXT PRIMARY KEY, config TEXT NOT NULL);
+`, `
+CREATE TABLE benchmarks (id TEXT PRIMARY KEY, model TEXT NOT NULL, created_at INTEGER NOT NULL, result TEXT NOT NULL);
+`, `
+ALTER TABLE conversations ADD COLUMN parent_id TEXT;
+ALTER TABLE conversations ADD COLUMN archived INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE projects ADD COLUMN settings TEXT NOT NULL DEFAULT '{}';
 `];
 
 type Row = Record<string, any>;
@@ -31,14 +38,14 @@ const now = () => Date.now();
 
 const toConversation = (r: Row): Conversation => ({
   id: r.id, title: r.title, projectId: r.project_id, favorite: !!r.favorite, workspace: r.workspace, model: r.model, mode: r.mode, status: r.status,
-  plan: JSON.parse(r.plan), summary: r.summary, summaryUpTo: r.summary_up_to, inputTokens: r.input_tokens, outputTokens: r.output_tokens, createdAt: r.created_at, updatedAt: r.updated_at,
+  plan: JSON.parse(r.plan), summary: r.summary, summaryUpTo: r.summary_up_to, inputTokens: r.input_tokens, outputTokens: r.output_tokens, createdAt: r.created_at, updatedAt: r.updated_at, archived: !!r.archived, parentId: r.parent_id,
 });
 const toMessage = (r: Row): Message => ({
   id: r.id, conversationId: r.conversation_id, seq: r.seq, role: r.role, content: r.content, thinking: r.thinking, toolCalls: JSON.parse(r.tool_calls),
   toolCallId: r.tool_call_id, toolName: r.tool_name, attachments: JSON.parse(r.attachments), meta: JSON.parse(r.meta), pruned: !!r.pruned, createdAt: r.created_at,
 });
 const toMemory = (r: Row): Memory => ({ id: r.id, category: r.category, projectId: r.project_id, content: r.content, createdAt: r.created_at, updatedAt: r.updated_at });
-const toProject = (r: Row): Project => ({ id: r.id, name: r.name, path: r.path, instructions: r.instructions, createdAt: r.created_at });
+const toProject = (r: Row): Project => ({ id: r.id, name: r.name, path: r.path, instructions: r.instructions, createdAt: r.created_at, settings: { mode: null, model: null, toolRules: {}, ...JSON.parse(r.settings) } });
 export type StoredChange = FileChange & { backup: string | null; afterHash: string | null };
 const toChange = (r: Row): StoredChange => ({
   id: r.id, conversationId: r.conversation_id, path: r.path, kind: r.kind, added: r.added, removed: r.removed, createdAt: r.created_at, reverted: !!r.reverted, backup: r.backup, afterHash: r.after_hash,
@@ -71,9 +78,10 @@ export class Database {
   // Projects
   projects() { return this.all('SELECT * FROM projects ORDER BY name COLLATE NOCASE').map(toProject); }
   project(id: string | null) { const r = id ? this.one('SELECT * FROM projects WHERE id = ?', id) : undefined; return r ? toProject(r) : null; }
-  saveProject(p: { id?: string; name: string; path: string; instructions?: string }): Project {
+  saveProject(p: { id?: string; name: string; path: string; instructions?: string; settings?: ProjectSettings }): Project {
     const id = p.id ?? randomUUID();
-    this.run('INSERT INTO projects VALUES (?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET name = excluded.name, path = excluded.path, instructions = excluded.instructions', id, p.name, p.path, p.instructions ?? '', now());
+    const old = this.project(id);
+    this.run('INSERT INTO projects (id, name, path, instructions, created_at, settings) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET name = excluded.name, path = excluded.path, instructions = excluded.instructions, settings = excluded.settings', id, p.name, p.path, p.instructions ?? old?.instructions ?? '', now(), JSON.stringify(p.settings ?? old?.settings ?? {}));
     return this.project(id)!;
   }
   deleteProject(id: string) {
@@ -81,10 +89,37 @@ export class Database {
   }
 
   // Conversations
-  conversations(search = '') {
-    if (!search.trim()) return this.all('SELECT * FROM conversations ORDER BY updated_at DESC').map(toConversation);
+  conversations(search = '', archived = false) {
+    if (!search.trim()) return this.all('SELECT * FROM conversations WHERE archived = ? ORDER BY updated_at DESC', Number(archived)).map(toConversation);
     const like = `%${search.trim().replace(/[\\%_]/g, '\\$&')}%`;
-    return this.all(`SELECT * FROM conversations c WHERE title LIKE ? ESCAPE '\\' OR EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = c.id AND m.role <> 'tool' AND m.content LIKE ? ESCAPE '\\') ORDER BY updated_at DESC`, like, like).map(toConversation);
+    return this.all(`SELECT * FROM conversations c WHERE archived = ? AND (title LIKE ? ESCAPE '\\' OR EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = c.id AND m.role <> 'tool' AND m.content LIKE ? ESCAPE '\\')) ORDER BY updated_at DESC`, Number(archived), like, like).map(toConversation);
+  }
+  everyConversation() { return this.all('SELECT * FROM conversations ORDER BY updated_at DESC').map(toConversation); }
+  projectConversations(projectId: string) { return this.all('SELECT * FROM conversations WHERE project_id = ? ORDER BY updated_at DESC', projectId).map(toConversation); }
+  /** Finds text in messages and returns a little of what stands around it. */
+  findMessages(text: string, limit = 60): FoundMessage[] {
+    const q = text.trim(); if (q.length < 2) return []; const like = `%${q.replace(/[\\%_]/g, '\\$&')}%`;
+    return this.all(`SELECT m.id, m.conversation_id, m.role, m.content, m.created_at, c.title FROM messages m JOIN conversations c ON c.id = m.conversation_id WHERE m.role <> 'tool' AND m.content LIKE ? ESCAPE '\\' AND COALESCE(json_extract(m.meta, '$.hidden'), 0) = 0 ORDER BY m.created_at DESC LIMIT ?`, like, limit).map((r) => {
+      const i = Math.max(0, r.content.toLowerCase().indexOf(q.toLowerCase())); const flat = (s: string) => s.replace(/\s+/g, ' ');
+      return { conversationId: r.conversation_id, title: r.title, messageId: r.id, role: r.role, before: flat(r.content.slice(Math.max(0, i - 60), i)), match: flat(r.content.slice(i, i + q.length)), after: flat(r.content.slice(i + q.length, i + q.length + 120)), createdAt: r.created_at };
+    });
+  }
+  /** Copies a conversation up to a message into a new one. Both continue on their own from there. */
+  branchConversation(from: string, upTo: number, title: string): Conversation {
+    const c = this.conversation(from); const id = randomUUID(); const t = now();
+    this.tx(() => {
+      const summary = c.summaryUpTo <= upTo ? [c.summary, c.summaryUpTo] as const : ['', 0] as const;
+      this.run('INSERT INTO conversations (id, title, project_id, workspace, model, mode, plan, summary, summary_up_to, created_at, updated_at, parent_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', id, title, c.projectId, c.workspace, c.model, c.mode, '[]', summary[0], summary[1], t, t, from);
+      this.run(`INSERT INTO messages (id, conversation_id, seq, role, content, thinking, tool_calls, tool_call_id, tool_name, attachments, meta, pruned, created_at)
+        SELECT lower(hex(randomblob(16))), ?, seq, role, content, thinking, tool_calls, tool_call_id, tool_name, attachments, meta, pruned, created_at FROM messages WHERE conversation_id = ? AND seq <= ? ORDER BY seq`, id, from, upTo);
+    });
+    return this.conversation(id);
+  }
+  importConversation(c: Pick<Conversation, 'id' | 'title' | 'favorite' | 'workspace' | 'createdAt' | 'updatedAt'>, messages: Pick<Message, 'role' | 'content' | 'thinking' | 'toolCalls' | 'toolCallId' | 'toolName' | 'meta' | 'createdAt'>[]) {
+    this.tx(() => {
+      this.run("INSERT INTO conversations (id, title, favorite, workspace, mode, created_at, updated_at) VALUES (?, ?, ?, ?, 'ask', ?, ?)", c.id, c.title, Number(c.favorite), c.workspace, c.createdAt, c.updatedAt);
+      messages.forEach((m, i) => this.run('INSERT INTO messages (id, conversation_id, seq, role, content, thinking, tool_calls, tool_call_id, tool_name, meta, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', randomUUID(), c.id, i + 1, m.role, m.content, m.thinking, JSON.stringify(m.toolCalls), m.toolCallId, m.toolName, JSON.stringify(m.meta), m.createdAt));
+    });
   }
   conversation(id: string): Conversation {
     const r = this.one('SELECT * FROM conversations WHERE id = ?', id);
@@ -101,7 +136,7 @@ export class Database {
     const cols: Record<string, [string, SQLInputValue]> = {};
     const put = (key: keyof Conversation, col: string, map: (v: any) => SQLInputValue = (v) => v) => { if (p[key] !== undefined) cols[key] = [col, map(p[key])]; };
     put('title', 'title'); put('projectId', 'project_id'); put('favorite', 'favorite', Number); put('workspace', 'workspace'); put('model', 'model'); put('mode', 'mode'); put('status', 'status');
-    put('plan', 'plan', JSON.stringify); put('summary', 'summary'); put('summaryUpTo', 'summary_up_to');
+    put('archived', 'archived', Number); put('plan', 'plan', JSON.stringify); put('summary', 'summary'); put('summaryUpTo', 'summary_up_to');
     const e = Object.values(cols);
     if (touch) e.push(['updated_at', now()]);
     if (e.length) this.run(`UPDATE conversations SET ${e.map(([c]) => `${c} = ?`).join(', ')} WHERE id = ?`, ...e.map(([, v]) => v), id);
@@ -110,7 +145,7 @@ export class Database {
   addTokens(id: string, input: number, output: number) { this.run('UPDATE conversations SET input_tokens = input_tokens + ?, output_tokens = output_tokens + ? WHERE id = ?', input, output, id); }
   deleteConversation(id: string) { this.tx(() => { this.run('DELETE FROM tool_log WHERE conversation_id = ?', id); this.run('DELETE FROM conversations WHERE id = ?', id); }); }
   /** After a crash or a forced quit nothing is running any more, so say so and let the user resume. */
-  markInterrupted() { this.run("UPDATE conversations SET status = 'interrupted' WHERE status IN ('running', 'waiting')"); }
+  markInterrupted() { this.run("UPDATE conversations SET status = 'interrupted' WHERE status IN ('running', 'waiting', 'paused')"); }
 
   // Messages
   messages(conversationId: string, afterSeq = 0) { return this.all('SELECT * FROM messages WHERE conversation_id = ? AND seq > ? ORDER BY seq', conversationId, afterSeq).map(toMessage); }
@@ -159,6 +194,8 @@ export class Database {
   // Activity log and file history
   log(e: Omit<LogEntry, 'id' | 'createdAt'>) { this.run('INSERT INTO tool_log (conversation_id, tool, detail, decision, ok, ms, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)', e.conversationId, e.tool, e.detail, e.decision, Number(e.ok), e.ms, now()); }
   logs(limit = 300): LogEntry[] { return this.all('SELECT * FROM tool_log ORDER BY id DESC LIMIT ?', limit).map((r) => ({ id: r.id, conversationId: r.conversation_id, tool: r.tool, detail: r.detail, decision: r.decision, ok: !!r.ok, ms: r.ms, createdAt: r.created_at })); }
+  clearLogs() { this.run('DELETE FROM tool_log'); }
+  forgetBackups() { this.run('UPDATE file_changes SET backup = NULL'); }
   addChange(c: Omit<StoredChange, 'id' | 'createdAt' | 'reverted'>) {
     const id = randomUUID();
     this.run('INSERT INTO file_changes VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)', id, c.conversationId, c.path, c.kind, c.added, c.removed, c.backup, c.afterHash, now());
@@ -167,6 +204,11 @@ export class Database {
   change(id: string) { const r = this.one('SELECT * FROM file_changes WHERE id = ?', id); return r ? toChange(r) : null; }
   changes(conversationId: string) { return this.all('SELECT * FROM file_changes WHERE conversation_id = ? ORDER BY created_at, rowid', conversationId).map(toChange); }
   markReverted(id: string) { this.run('UPDATE file_changes SET reverted = 1 WHERE id = ?', id); }
+
+  // Benchmarks
+  benchmarks(): BenchmarkResult[] { return this.all('SELECT result FROM benchmarks ORDER BY created_at DESC').map((r) => JSON.parse(r.result)); }
+  saveBenchmark(b: BenchmarkResult) { this.run('INSERT INTO benchmarks VALUES (?, ?, ?, ?)', b.id, b.model, b.createdAt, JSON.stringify(b)); }
+  deleteBenchmark(id: string) { this.run('DELETE FROM benchmarks WHERE id = ?', id); }
 
   // Extensions
   mcpServers(): McpServerConfig[] { return this.all('SELECT * FROM mcp_servers').map((r) => JSON.parse(r.config)); }

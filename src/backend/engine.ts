@@ -1,19 +1,29 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import type { AppEvent, Attachment, Conversation, ConversationView, CustomTool, HardwareStatus, McpServerConfig, Memory, ModelTest, PermissionAnswer, PermissionMode, Project, Settings } from '@shared/types';
+import type { Appearance, Asset } from '@shared/appearance';
+import type { BenchmarkResult, BenchPart, HardwareReport, Recommendations } from '@shared/platform';
+import { type AppEvent, type Attachment, type Conversation, type ConversationView, type CustomTool, type FoundMessage, type HardwareStatus, type McpServerConfig, type Memory, type ModelTest, type PermissionAnswer, type PermissionMode, type Project, type ProjectPage, type Settings, type StoragePart, type ToolRule } from '@shared/types';
 import { Agent } from './agent/agent';
 import { memoryBlock, systemPrompt } from './agent/prompt';
 import { attachmentText, ContextManager } from './context/manager';
 import { Database } from './database/db';
 import { McpManager } from './mcp/manager';
 import { MemoryStore } from './memory/store';
-import { CATALOG } from './models/catalog';
+import { ModelHub } from './models/backend';
+import { benchSeconds, runBenchmark } from './models/benchmark';
+import { CATALOG, CATALOG_DATE, describeInstalled } from './models/catalog';
 import { OllamaClient } from './models/ollama';
+import { OpenAiClient } from './models/openai';
+import { hardwareKey, recommend } from './models/recommend';
 import { OllamaRuntime } from './models/runtime';
 import { Broker, Cancelled } from './security/broker';
 import { isSystemPath, realPath } from './security/paths';
-import { hardware } from './services/hardware';
-import { SettingsStore } from './services/settings';
+import { AppearanceStore } from './services/appearance';
+import { HardwareService } from './services/hardware';
+import { ProjectIndex } from './services/projectindex';
+import { cleanRules, SettingsStore } from './services/settings';
+import { exportJson, exportMarkdown, importConversations, storageParts } from './services/transfer';
 import { BrowserService, browserTools } from './tools/browser';
 import { customTool, validateCustomTool } from './tools/custom';
 import { dataTools } from './tools/data';
@@ -32,12 +42,13 @@ export interface EngineOptions { dataDir: string; trash: (p: string) => Promise<
 
 /** The whole assistant without any window. The app and the tests both use it through `api`. */
 export class Engine {
-  readonly db: Database; readonly settings: SettingsStore; readonly client: OllamaClient; readonly runtime: OllamaRuntime; readonly mcp: McpManager;
+  readonly db: Database; readonly settings: SettingsStore; readonly client: OllamaClient; readonly runtime: OllamaRuntime; readonly mcp: McpManager; readonly models: ModelHub; readonly hardware: HardwareService; readonly appearance: AppearanceStore;
   private services: Services; private agent: Agent; private context: ContextManager;
   private states = new Map<string, SessionState>();
   private runs = new Map<string, { abort: AbortController; done: Promise<void> }>();
+  private pauses = new Map<string, { go: () => void; wait: Promise<void> }>();
   private waits = new Map<string, { total: number; since: number; open: Set<string> }>();
-  private pulls = new Map<string, AbortController>(); private installing: AbortController | null = null;
+  private pulls = new Map<string, AbortController>(); private installing: AbortController | null = null; private bench: { model: string; abort: AbortController; done: Promise<void> } | null = null;
   private listeners = new Set<(e: AppEvent) => void>();
 
   constructor(private o: EngineOptions) {
@@ -45,29 +56,39 @@ export class Engine {
     this.settings = new SettingsStore(this.db, o.dataDir);
     const get = () => this.settings.get(); const emit = (e: AppEvent) => this.emit(e);
     this.client = new OllamaClient(get);
-    this.runtime = new OllamaRuntime(get, this.client, emit, path.join(o.dataDir, 'logs', 'ollama.log'));
+    this.appearance = new AppearanceStore(o.dataDir); const log = path.join(o.dataDir, 'logs', 'ollama.log'); this.runtime = new OllamaRuntime(get, this.client, emit, log);
+    this.models = new ModelHub(this.client, new OpenAiClient(get)); this.hardware = new HardwareService(get, log);
     this.mcp = new McpManager(this.db, emit);
     this.context = new ContextManager(this.db);
     this.services = {
       db: this.db, broker: new Broker(emit), memory: new MemoryStore(this.db), browser: new BrowserService(get), processes: new ProcessManager(emit, () => this.pythonPath()),
-      history: new FileHistory(this.db, path.join(o.dataDir, 'backups'), emit, o.trash), settings: get, emit, dataDir: o.dataDir, trash: o.trash,
+      index: new ProjectIndex(path.join(o.dataDir, 'index.db')), history: new FileHistory(this.db, path.join(o.dataDir, 'backups'), emit, o.trash), settings: get, emit, dataDir: o.dataDir, trash: o.trash,
     };
     this.agent = new Agent({
-      services: this.services, client: this.client, context: this.context, tools: () => this.tools(), state: (id) => this.state(id),
-      system: (c) => systemPrompt(c, get(), this.db.project(c.projectId), this.python()), waited: (id) => this.waited(id),
+      services: this.services, client: this.models, context: this.context, tools: (c) => this.tools(c), state: (id) => this.state(id), rule: (c, tool) => this.rule(c, tool), gate: (id, signal) => this.gate(id, signal),
+      system: (c, able) => systemPrompt(c, get(), this.db.project(c.projectId), this.python(), able), waited: (id) => this.waited(id),
     });
   }
   on(fn: (e: AppEvent) => void) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
   private emit(e: AppEvent) {
     if (e.type === 'permission' || e.type === 'question') {
-      const id = e.request.conversationId; const w = this.waits.get(id) ?? { total: 0, since: 0, open: new Set() };
-      if (!w.open.size) w.since = Date.now();
-      w.open.add(e.request.id); this.waits.set(id, w); this.setStatus(id, 'waiting');
-    } else if (e.type === 'request-closed') {
-      for (const [id, w] of this.waits) if (w.open.delete(e.id) && !w.open.size) { w.total += Date.now() - w.since; if (this.runs.has(id)) this.setStatus(id, 'running'); }
-    }
+      this.startWait(e.request.conversationId, e.request.id, 'waiting');
+    } else if (e.type === 'request-closed') this.endWait(e.id);
     this.o.emit(e); this.listeners.forEach((l) => l(e));
   }
+  private startWait(id: string, token: string, status: 'waiting' | 'paused') {
+    const w = this.waits.get(id) ?? { total: 0, since: 0, open: new Set() }; if (!w.open.size) w.since = Date.now();
+    w.open.add(token); this.waits.set(id, w); this.setStatus(id, status);
+  }
+  private endWait(token: string) { for (const [id, w] of this.waits) if (w.open.delete(token) && !w.open.size) { w.total += Date.now() - w.since; if (this.runs.has(id)) this.setStatus(id, 'running'); } }
+  /** The agent passes here before every step and every tool. While a task is paused it waits, and the time does not count. */
+  private async gate(id: string, signal: AbortSignal) {
+    const p = this.pauses.get(id); if (!p) return; const token = `pause:${id}`; this.startWait(id, token, 'paused'); this.emit({ type: 'activity', conversationId: id, text: 'Paused' });
+    let stop = () => undefined as void; const stopped = new Promise<void>((r) => { stop = r; signal.addEventListener('abort', stop); if (signal.aborted) r(); });
+    await Promise.race([p.wait, stopped]); signal.removeEventListener('abort', stop); this.endWait(token); if (signal.aborted) throw new Cancelled();
+  }
+  /** Rules of the project come before the general ones. */
+  private rule(c: Conversation | undefined, tool: string): ToolRule | undefined { return (c && this.db.project(c.projectId)?.settings.toolRules[tool]) ?? this.settings.get().toolRules[tool]; }
   private waited(id: string) { const w = this.waits.get(id); return w ? w.total + (w.open.size ? Date.now() - w.since : 0) : 0; }
   private setStatus(id: string, status: Conversation['status']) { if (this.db.hasConversation(id)) this.emit({ type: 'conversation', conversation: this.db.updateConversation(id, { status }) }); }
   private python() { try { return String(JSON.parse(fs.readFileSync(path.join(this.o.dataDir, 'environment.json'), 'utf8')).pythonExe ?? ''); } catch { return ''; } }
@@ -77,7 +98,8 @@ export class Engine {
     const key = Object.keys(process.env).find((k) => k.toLowerCase() === 'path') ?? 'Path'; const dir = path.dirname(exe);
     return { [key]: [dir, path.join(dir, 'Scripts'), process.env[key]].filter(Boolean).join(';') };
   }
-  tools(): Tool[] { const s = this.settings.get(); return [...BUILT_IN.filter((t) => !t.hidden?.(s)), ...this.db.customTools().filter((t) => t.enabled).map(customTool), ...this.mcp.tools()]; }
+  private allTools(c?: Conversation): Tool[] { const s = this.settings.get(); return [...BUILT_IN.filter((t) => !t.hidden?.(s, c)), ...this.db.customTools().filter((t) => t.enabled).map(customTool), ...this.mcp.tools()]; }
+  tools(c?: Conversation): Tool[] { return this.allTools(c).filter((t) => this.rule(c, t.name) !== 'off'); }
 
   /** After a restart, files this conversation created are still known from the history, so they can be edited without reading them all again. */
   private state(id: string): SessionState {
@@ -87,34 +109,37 @@ export class Engine {
   }
   async shutdown() {
     for (const r of this.runs.values()) r.abort.abort();
-    this.pulls.forEach((p) => p.abort()); this.installing?.abort();
-    await Promise.all([...this.runs.values()].map((r) => r.done));
+    this.pulls.forEach((p) => p.abort()); this.installing?.abort(); this.bench?.abort.abort();
+    await Promise.all([...[...this.runs.values()].map((r) => r.done), this.bench?.done]);
     await Promise.allSettled([this.services.processes.stopAll(), this.services.browser.close(), this.mcp.stopAll()]);
-    await this.runtime.stop(); this.db.close();
+    await this.runtime.stop(); this.services.index.close(); this.db.close();
   }
 
   private startRun(id: string) {
     if (this.runs.has(id)) throw new Error('The assistant is already working in this conversation.');
+    if (this.bench) throw new Error('A benchmark is running. Wait until it is finished, or cancel it in the model center.');
     const abort = new AbortController();
     const work = async () => {
       let status: Conversation['status'] = 'idle';
       try {
         this.setStatus(id, 'running');
-        const rt = await this.runtime.start();
-        if (rt.state !== 'running') throw new Error(rt.state === 'missing' ? 'The local AI runtime is not installed. Open Settings, then Models.' : rt.error || 'The local AI runtime could not be started.');
-        const model = this.db.conversation(id).model ?? this.settings.get().model;
-        if (!(await this.client.list()).some((m) => m.name === model || m.name === `${model}:latest`)) throw new Error(`The model ${model} is not downloaded. Open Settings, then Models.`);
+        await this.ready(this.db.conversation(id).model ?? this.settings.get().model);
         if ((await this.agent.run(id, abort.signal)) === 'limit') status = 'interrupted';
       } catch (e) {
         status = 'interrupted';
         if (!(e instanceof Cancelled) && !abort.signal.aborted) this.emit({ type: 'error', conversationId: id, message: (e as Error).message });
       } finally {
-        this.runs.delete(id); this.waits.delete(id);
+        this.runs.delete(id); this.waits.delete(id); this.pauses.delete(id);
         this.emit({ type: 'activity', conversationId: id, text: '' });
         if (this.db.hasConversation(id)) { this.db.updateConversation(id, {}, true); this.setStatus(id, status); this.emit({ type: 'conversations' }); }
       }
     };
     const entry = { abort, done: Promise.resolve() }; this.runs.set(id, entry); entry.done = work();
+  }
+  /** Makes sure the program behind a model is running and the model is there. */
+  private async ready(model: string) {
+    if (!this.models.isServer(model)) { const rt = await this.runtime.start(); if (rt.state !== 'running') throw new Error(rt.state === 'missing' ? 'The local AI runtime is not installed. Open Models to install it.' : rt.error || 'The local AI runtime could not be started.'); }
+    if (!(await this.models.list()).some((m) => m.name === model || m.name === `${model}:latest`)) throw new Error(this.models.isServer(model) ? `The model server does not offer ${model.slice(7)}. Check that it is running.` : `The model ${model} is not downloaded. Open Models to download it or choose another one.`);
   }
   private async stopRun(id: string) { const r = this.runs.get(id); if (r) { r.abort.abort(); await r.done; } }
   /** Resolves when the assistant is no longer working in the conversation. */
@@ -125,8 +150,16 @@ export class Engine {
   }
   private checkFolder(dir: string) {
     const p = realPath(dir); if (!path.isAbsolute(dir) || !fs.existsSync(p) || !fs.statSync(p).isDirectory()) throw new Error('Choose an existing folder.');
-    if (isSystemPath(p) || p.toLowerCase() === realPath(process.env.USERPROFILE ?? p).toLowerCase() || path.dirname(realPath(process.env.USERPROFILE ?? 'C:\\Users\\x')).toLowerCase() === p.toLowerCase()) throw new Error('This folder is too broad or belongs to Windows. Choose a more specific folder.');
+    const home = realPath(os.homedir()).toLowerCase(); if (isSystemPath(p) || p.toLowerCase() === home || p.toLowerCase() === path.dirname(home)) throw new Error('This folder is too broad or belongs to the system. Choose a more specific folder.');
     return p;
+  }
+  /** Tells the model where in the project to look first. Only places are sent, so it costs almost nothing. */
+  private async projectHints(c: Conversation, text: string) {
+    const p = this.db.project(c.projectId); if (!p || text.trim().length < 12) return '';
+    try {
+      const root = realPath(p.path); await this.services.index.update(p.id, root, 1500); const hits = this.services.index.search(p.id, text, 5);
+      return hits.length ? `<project_places>\nPlaces in the project that may belong to this request, found by their words. Read only what you need.\n${hits.map((h) => `- ${h.path} lines ${h.from}-${h.to}`).join('\n')}\n</project_places>` : '';
+    } catch { return ''; }
   }
   private attach(files: string[], id: string): Attachment[] {
     return files.slice(0, 20).map((f) => {
@@ -145,26 +178,58 @@ export class Engine {
       if (patch.extraFolders) patch.extraFolders = patch.extraFolders.map((f) => this.checkFolder(f));
       if (patch.workspaceRoot) { fs.mkdirSync(patch.workspaceRoot, { recursive: true }); patch.workspaceRoot = this.checkFolder(patch.workspaceRoot); }
       const before = this.settings.get(); const s = this.settings.update(patch);
-      if (before.modelsDir !== s.modelsDir || before.ollamaExe !== s.ollamaExe || before.ollamaUrl !== s.ollamaUrl) void this.runtime.restart();
+      if (before.modelsDir !== s.modelsDir || before.ollamaExe !== s.ollamaExe || before.ollamaUrl !== s.ollamaUrl || before.integratedGpu !== s.integratedGpu || before.spreadGpus !== s.spreadGpus) void this.runtime.restart();
       return s;
     },
 
-    listConversations: async (search?: string) => this.db.conversations(search),
+    appearance: async (): Promise<Appearance> => this.appearance.get(),
+    saveAppearance: async (a: Appearance): Promise<void> => { this.appearance.save({ ...a, assets: this.appearance.get().assets }); },
+    addAsset: async (file: string, kind: Asset['kind']): Promise<Asset> => this.appearance.addAsset(String(file), kind === 'font' ? 'font' : 'image'),
+    removeAsset: async (id: string): Promise<void> => { this.appearance.removeAsset(id); },
+    assetData: async (id: string): Promise<string> => this.appearance.assetData(id),
+
+    listConversations: async (search?: string, archived = false) => this.db.conversations(search, archived === true),
+    findMessages: async (text: string): Promise<FoundMessage[]> => this.db.findMessages(String(text ?? '')),
+    /** Continues in a new conversation from any message. With a text, that text replaces the chosen message of the user and is sent. */
+    branchConversation: async (id: string, messageId: string, text?: string): Promise<Conversation> => {
+      const m = this.db.message(messageId); if (!m || m.conversationId !== id) throw new Error('This message no longer exists.'); if (text !== undefined && (m.role !== 'user' || !text.trim())) throw new Error('Write a message first.');
+      const all = this.db.messages(id); let end = m.seq; if (m.toolCalls.length) for (const x of all) if (x.seq > m.seq) { if (x.role !== 'tool') break; end = x.seq; }
+      const old = this.db.conversation(id); const base = old.title.replace(/ \(\d+\)$/, ''); const titles = new Set(this.db.everyConversation().map((c) => c.title)); let n = 2; while (titles.has(`${base} (${n})`)) n++;
+      const c = this.db.branchConversation(id, end, `${base} (${n})`); this.state(id).grantedFiles.forEach((f) => this.state(c.id).grantedFiles.add(f));
+      if (text !== undefined) { const mine = this.db.messages(c.id).at(-1)!; this.db.updateMessage(mine.id, { content: text.trim() }); this.startRun(c.id); }
+      this.emit({ type: 'conversations' }); return this.db.conversation(c.id);
+    },
+    exportConversation: async (id: string, format: 'md' | 'json'): Promise<{ name: string; text: string }> => { const c = this.db.conversation(id); return format === 'md' ? { name: `${c.title}.md`, text: exportMarkdown(this.db, id) } : { name: `${c.title}.json`, text: JSON.stringify(exportJson(this.db, [id]), null, 1) }; },
+    exportAll: async (): Promise<string> => JSON.stringify(exportJson(this.db, this.db.everyConversation().map((c) => c.id))),
+    importConversations: async (text: string): Promise<number> => { const n = importConversations(this.db, String(text), this.defaultWorkspace(null)); this.emit({ type: 'conversations' }); return n; },
+    storage: async (): Promise<StoragePart[]> => { const s = this.settings.get(); return storageParts(this.o.dataDir, { modelsDir: s.modelsDir, browsersDir: s.browsersDir, runtimeDir: path.dirname(s.ollamaExe) }); },
+    /** Removes only things Hearth can do without. Conversations, models and files of the user are never part of this. */
+    clearStorage: async (id: string) => {
+      if (this.runs.size) throw new Error('Wait until the assistant is finished.');
+      if (id === 'index') this.services.index.clear();
+      else if (id === 'backups') { fs.rmSync(path.join(this.o.dataDir, 'backups'), { recursive: true, force: true }); this.db.forgetBackups(); }
+      else if (id === 'logs') for (const f of fs.readdirSync(path.join(this.o.dataDir, 'logs'))) try { fs.truncateSync(path.join(this.o.dataDir, 'logs', f)); } catch { /* still in use */ }
+      else throw new Error('This cannot be cleared.');
+    },
+    clearActivityLog: async () => this.db.clearLogs(),
+    deleteArchived: async (): Promise<number> => { const l = this.db.conversations('', true); for (const c of l) await this.api.deleteConversation(c.id); return l.length; },
     openConversation: async (id: string): Promise<ConversationView> => {
       const c = this.db.conversation(id); const s = this.settings.get(); const state = this.state(id);
-      const schemas = JSON.stringify(this.tools().map((t) => ({ name: t.name, description: t.description, parameters: t.parameters })));
+      const schemas = JSON.stringify(this.tools(c).map((t) => ({ name: t.name, description: t.description, parameters: t.parameters })));
       const { usage } = this.context.build(c, systemPrompt(c, s, this.db.project(c.projectId), ''), schemas, { numCtx: s.numCtx, budget: Math.floor(s.numCtx * s.contextBudget) - Math.min(2048, Math.floor(s.numCtx * 0.1)) }, c.model ?? s.model);
       return { conversation: c, messages: this.db.messages(id).filter((m) => !m.meta.hidden), changes: this.db.changes(id).map(publicChange), processes: this.services.processes.list(id), usage, hosts: [...state.hosts], ...this.services.broker.pending(id) };
     },
     createConversation: async (p: { projectId?: string | null; workspace?: string; mode?: PermissionMode } = {}) => {
-      const c = this.db.createConversation({ projectId: p.projectId ?? null, workspace: p.workspace ? this.checkFolder(p.workspace) : this.defaultWorkspace(p.projectId ?? null), mode: p.mode ?? this.settings.get().mode });
+      const c = this.db.createConversation({ projectId: p.projectId ?? null, workspace: p.workspace ? this.checkFolder(p.workspace) : this.defaultWorkspace(p.projectId ?? null), mode: p.mode ?? this.db.project(p.projectId ?? null)?.settings.mode ?? this.settings.get().mode });
+      const own = this.db.project(c.projectId)?.settings.model; if (own) { c.model = own; this.db.updateConversation(c.id, { model: own }); }
       this.emit({ type: 'conversations' }); return c;
     },
-    updateConversation: async (id: string, p: Partial<Pick<Conversation, 'title' | 'favorite' | 'mode' | 'model' | 'projectId' | 'workspace'>>) => {
+    updateConversation: async (id: string, p: Partial<Pick<Conversation, 'title' | 'favorite' | 'mode' | 'model' | 'projectId' | 'workspace' | 'archived'>>) => {
       const patch: Partial<Conversation> = {};
       if (typeof p.title === 'string' && p.title.trim()) patch.title = p.title.trim().slice(0, 120);
       if (typeof p.favorite === 'boolean') patch.favorite = p.favorite;
       if (p.mode && ['ask', 'auto', 'readonly'].includes(p.mode)) { patch.mode = p.mode; this.services.broker.clearRules(id); }
+      if (typeof p.archived === 'boolean') { if (p.archived) this.notRunning(id); patch.archived = p.archived; }
       if (p.model !== undefined) patch.model = p.model;
       if (p.projectId !== undefined) { this.notRunning(id); patch.projectId = p.projectId; patch.workspace = this.defaultWorkspace(p.projectId); }
       if (p.workspace) { this.notRunning(id); patch.workspace = this.checkFolder(p.workspace); }
@@ -179,14 +244,17 @@ export class Engine {
       this.notRunning(id); const c = this.db.conversation(id); if (!text.trim() && !files.length) throw new Error('Write a message first.');
       const attachments = this.attach(files, id); const first = this.db.messages(id).length === 0;
       const memory = this.settings.get().memoryEnabled ? memoryBlock(this.services.memory.relevant(text, c.projectId)) : '';
-      const context = [memory, attachmentText(attachments)].filter(Boolean).join('\n\n');
+      const context = [memory, await this.projectHints(c, text), attachmentText(attachments)].filter(Boolean).join('\n\n');
       const m = this.db.addMessage({ conversationId: id, role: 'user', content: text.trim(), attachments, meta: context ? { context } : {} });
       if (first && c.title === 'New conversation') { const t = (text.trim() || attachments[0].name).split('\n')[0]; this.db.updateConversation(id, { title: t.length > 60 ? `${t.slice(0, 60).replace(/\s+\S*$/, '')}...` : t }); }
       this.emit({ type: 'message', message: m }); this.db.updateConversation(id, {}, true); this.emit({ type: 'conversations' });
       this.startRun(id);
     },
     stop: async (id: string) => this.stopRun(id),
+    /** Takes effect before the next step. What is already running is finished first. */
+    pause: async (id: string) => { if (!this.runs.has(id)) throw new Error('Nothing is running here.'); if (!this.pauses.has(id)) { let go = () => undefined as void; const wait = new Promise<void>((r) => { go = r; }); this.pauses.set(id, { go, wait }); } },
     resume: async (id: string) => {
+      const p = this.pauses.get(id); if (p) { this.pauses.delete(id); p.go(); return; }
       this.notRunning(id); const last = this.db.messages(id).at(-1); if (!last) throw new Error('There is nothing to continue.');
       if (last.role === 'assistant' && !last.toolCalls.length) this.db.addMessage({ conversationId: id, role: 'user', content: 'Continue from where you stopped.', meta: { hidden: true } });
       this.startRun(id);
@@ -202,9 +270,9 @@ export class Engine {
     },
     compact: async (id: string) => {
       this.notRunning(id); const c = this.db.conversation(id); const s = this.settings.get(); const model = c.model ?? s.model; const abort = new AbortController();
-      if ((await this.runtime.start()).state !== 'running') throw new Error('The local AI runtime is not running.');
+      await this.ready(model);
       const work = this.context.prepare(id, systemPrompt(c, s, this.db.project(c.projectId), this.python()), '[]', { numCtx: s.numCtx, budget: Math.floor(s.numCtx * s.contextBudget) }, model,
-        async (p) => (await this.client.chat({ model, messages: [{ role: 'user', content: p }], think: false, numCtx: s.numCtx, maxOutput: 1800, temperature: 0.2, topP: 0.9, keepAliveMin: s.keepAliveMin }, abort.signal, () => undefined)).content,
+        async (p) => (await this.models.chat({ model, messages: [{ role: 'user', content: p }], think: false, numCtx: s.numCtx, maxOutput: 1800, temperature: 0.2, topP: 0.9, keepAliveMin: s.keepAliveMin }, abort.signal, () => undefined)).content,
         (text) => this.emit({ type: 'activity', conversationId: id, text }), true);
       const done = work.then(() => undefined, () => undefined).then(() => { this.runs.delete(id); this.emit({ type: 'activity', conversationId: id, text: '' }); this.setStatus(id, 'idle'); });
       this.runs.set(id, { abort, done }); this.setStatus(id, 'running');
@@ -218,8 +286,19 @@ export class Engine {
     stopProcess: async (id: string) => this.services.processes.stop(id),
 
     listProjects: async () => this.db.projects(),
-    saveProject: async (p: Partial<Project> & { name: string; path: string }) => { if (!p.name.trim()) throw new Error('Give the project a name.'); return this.db.saveProject({ ...p, name: p.name.trim(), path: this.checkFolder(p.path) }); },
-    deleteProject: async (id: string) => { this.db.deleteProject(id); this.emit({ type: 'conversations' }); },
+    saveProject: async (p: Partial<Project> & { name: string; path: string }) => {
+      if (!p.name.trim()) throw new Error('Give the project a name.'); const old = p.id ? this.db.project(p.id) : null; const dir = this.checkFolder(p.path); const x = p.settings;
+      const settings = x && { mode: x.mode && ['ask', 'auto', 'readonly'].includes(x.mode) ? x.mode : null, model: typeof x.model === 'string' && x.model ? x.model : null, toolRules: cleanRules(x.toolRules) };
+      if (old && old.path !== dir) this.services.index.remove(old.id); return this.db.saveProject({ ...p, name: p.name.trim(), path: dir, settings });
+    },
+    projectPage: async (id: string): Promise<ProjectPage> => {
+      const project = this.db.project(id); if (!project) throw new Error('This project no longer exists.');
+      const tasks = this.db.projectConversations(id).map((c) => ({ id: c.id, title: c.title, status: c.status, done: c.plan.filter((s) => s.status === 'done' || s.status === 'skipped').length, steps: c.plan.length, files: new Set(this.db.changes(c.id).filter((x) => !x.reverted).map((x) => x.path)).size, tokens: c.outputTokens, updatedAt: c.updatedAt, archived: c.archived }));
+      const docs = [project.path, path.join(project.path, 'docs')].flatMap((d) => { try { return fs.readdirSync(d, { withFileTypes: true }).filter((f) => f.isFile() && /\.(md|markdown|txt|pdf)$/i.test(f.name)).map((f) => path.join(d, f.name)); } catch { return []; } }).slice(0, 40);
+      return { project, tasks, memories: this.db.memories(id).filter((m) => m.projectId === id), docs, index: this.services.index.state(id) };
+    },
+    updateProjectIndex: async (id: string) => { const p = this.db.project(id); if (!p) throw new Error('This project no longer exists.'); return this.services.index.update(id, realPath(p.path), 60000); },
+    deleteProject: async (id: string) => { this.services.index.remove(id); this.db.deleteProject(id); this.emit({ type: 'conversations' }); },
 
     listMemories: async () => this.db.memories(),
     saveMemory: async (m: Pick<Memory, 'category' | 'projectId' | 'content'> & { id?: string }) => { if (!m.content.trim()) throw new Error('The memory is empty.'); return m.id ? this.db.saveMemory({ ...m, content: m.content.trim() }) : this.services.memory.save(m.category, m.content, m.projectId).memory; },
@@ -233,22 +312,66 @@ export class Engine {
       await this.runtime.install(target, this.installing.signal); this.settings.update({ ollamaExe: path.join(target, 'ollama.exe') }); return this.runtime.start();
     },
     cancelInstall: async () => this.installing?.abort(),
-    hardware: async (): Promise<HardwareStatus> => hardware(this.runtime.get().state === 'running' ? await this.client.loaded().catch(() => []) : []),
-    catalog: async () => CATALOG,
-    listModels: async () => (await this.client.version()) ? this.client.list() : [],
-    modelDetails: async (name: string) => this.client.show(name),
+    hardware: async (): Promise<HardwareStatus> => this.hardware.live(this.runtime.get().state === 'running' ? await this.client.loaded().catch(() => []) : []),
+    hardwareReport: async (fresh = false): Promise<HardwareReport> => this.hardware.report(fresh === true),
+    recommendations: async (contextLength?: number): Promise<Recommendations> => {
+      const hw = await this.hardware.report(); const installed = await this.models.list().catch(() => []);
+      const others = await Promise.all(installed.filter((m) => !this.models.isServer(m.name) && !CATALOG.some((c) => c.name === m.name)).map(async (m) => { try { return describeInstalled(m, await this.client.show(m.name)); } catch { return null; } }));
+      return recommend({ catalog: CATALOG, catalogDate: CATALOG_DATE, hardware: hw, installed, extra: others.filter((m) => m !== null), benchmarks: this.db.benchmarks(), contextLength: Number(contextLength) >= 2048 ? Number(contextLength) : this.settings.get().numCtx });
+    },
+    /** Makes a model the default and adapts the context when the chosen one does not fit, so it works without further settings. */
+    useModel: async (name: string) => {
+      const r = (await this.api.recommendations()).models.find((m) => m.model.name === name); const patch: Partial<Settings> = { model: name }; const now = this.settings.get().numCtx;
+      if (r && r.estimate.placement !== 'none' && r.estimate.contextLength < now) patch.numCtx = Math.max(8192, r.estimate.contextLength);
+      return { settings: await this.api.updateSettings(patch), contextChanged: patch.numCtx ?? null };
+    },
+    listModels: async () => this.models.list(),
+    modelDetails: async (name: string) => this.models.show(name),
+
+    benchmarks: async (): Promise<BenchmarkResult[]> => this.db.benchmarks(),
+    deleteBenchmark: async (id: string) => this.db.deleteBenchmark(id),
+    benchmarkSeconds: async (model: string, parts: BenchPart[], thinking: boolean) => { const e = (await this.api.recommendations()).models.find((m) => m.model.name === model)?.estimate.speed; return benchSeconds(e ? (e.low + e.high) / 2 : 15, parts, thinking); },
+    startBenchmark: async (model: string, parts: BenchPart[], thinking = true) => {
+      if (this.bench) throw new Error('A benchmark is already running.');
+      if (this.runs.size) throw new Error('The assistant is working. Wait until it is finished, because both would slow each other down.');
+      if (!parts.length) throw new Error('Choose at least one part.');
+      const abort = new AbortController(); const b = { model, abort, done: Promise.resolve() }; this.bench = b;
+      const tell = (progress: { part: BenchPart; text: string; done: number; total: number } | null, result: BenchmarkResult | null, error = '') => this.emit({ type: 'benchmark', progress: progress && { model, ...progress }, result, error });
+      const work = async () => {
+        let result: BenchmarkResult | null = null; let error = '';
+        try {
+          await this.ready(model); if (this.models.isServer(model)) throw new Error('Benchmarks work only with models that run in Ollama.');
+          result = await runBenchmark({ model, numCtx: this.settings.get().numCtx, parts, thinking }, {
+            client: this.client, hardware: async () => hardwareKey(await this.hardware.report()), progress: (p) => tell(p, null),
+            sample: async () => { const g = await this.hardware.gpus(); return { gpu: g.length ? Math.max(...g.map((x) => x.utilization ?? 0)) : null, vram: g.length ? g.reduce((n, x) => n + (x.vramUsed ?? 0), 0) : null }; },
+          }, abort.signal);
+          this.db.saveBenchmark(result);
+        } catch (e) { error = abort.signal.aborted ? 'Cancelled' : (e as Error).message; }
+        this.bench = null; tell(null, result, error);
+      };
+      b.done = work();
+    },
+    cancelBenchmark: async () => { this.bench?.abort.abort(); await this.bench?.done; },
     pullModel: async (name: string) => {
+      if (typeof name !== 'string') throw new Error('This is not a valid model name.');
       name = name.trim(); if (!/^[\w.-]+(\/[\w.-]+)*(:[\w.-]+)?$/.test(name)) throw new Error('This is not a valid model name.');
       if (/cloud$/i.test(name)) throw new Error('Cloud models run on other computers and are not allowed here.');
       if (this.pulls.has(name)) throw new Error('This model is already being downloaded.');
       if ((await this.runtime.start()).state !== 'running') throw new Error('The local AI runtime is not running.');
-      const abort = new AbortController(); this.pulls.set(name, abort); let last = 0;
-      void this.client.pull(name, (status, completed, total) => { if (Date.now() - last > 250) { last = Date.now(); this.emit({ type: 'pull', model: name, status, completed, total, done: false, error: '' }); } }, abort.signal)
-        .then(() => this.emit({ type: 'pull', model: name, status: 'success', completed: 1, total: 1, done: true, error: '' }), (e) => this.emit({ type: 'pull', model: name, status: '', completed: 0, total: 0, done: true, error: abort.signal.aborted ? 'Cancelled' : (e as Error).message }))
+      const dir = this.settings.get().modelsDir;
+      const tooFull = (need: number) => { const f = this.hardware.freeSpace(dir); return f >= 0 && need + 1e9 > f ? `There is not enough space. The download needs ${(need / 1e9).toFixed(1)} GB, but the drive with the models has only ${(f / 1e9).toFixed(1)} GB free.` : ''; };
+      // An earlier, unfinished download already holds part of the files. Then the exact rest is checked once it is known.
+      let partial = false; try { partial = fs.readdirSync(path.join(dir, 'blobs')).some((f) => f.includes('-partial')); } catch { /* nothing was downloaded yet */ }
+      const full = partial || (await this.client.list()).some((m) => m.name === name) ? '' : tooFull(CATALOG.find((c) => c.name === name)?.size ?? 0); if (full) throw new Error(full);
+      const abort = new AbortController(); this.pulls.set(name, abort); let last = 0; let reason = '';
+      void this.client.pull(name, (status, completed, total) => { if (total && !reason && (reason = tooFull(total - completed))) return abort.abort(); if (Date.now() - last > 250) { last = Date.now(); this.emit({ type: 'pull', model: name, status, completed, total, done: false, error: '' }); } }, abort.signal)
+        .then(() => this.emit({ type: 'pull', model: name, status: 'success', completed: 1, total: 1, done: true, error: '' }), (e) => this.emit({ type: 'pull', model: name, status: '', completed: 0, total: 0, done: true, error: reason || (abort.signal.aborted ? 'Cancelled' : (e as Error).message) }))
         .finally(() => this.pulls.delete(name));
     },
     cancelPull: async (name: string) => this.pulls.get(name.trim())?.abort(),
-    deleteModel: async (name: string) => this.client.remove(name),
+    deleteModel: async (name: string) => { if (this.runs.size || this.bench) throw new Error('Wait until the assistant is finished.'); await this.client.remove(name); },
+    /** Loads the chosen model in advance, so the first answer does not have to wait for it. */
+    preload: async () => { const s = this.settings.get(); if (this.models.isServer(s.model) || (await this.runtime.start()).state !== 'running' || !(await this.client.list()).some((m) => m.name === s.model)) return; await this.client.load(s.model, s.numCtx, s.keepAliveMin); },
     unloadModel: async (name: string) => this.client.unload(name),
     testModel: async (name: string): Promise<ModelTest> => { if ((await this.runtime.start()).state !== 'running') throw new Error('The local AI runtime is not running.'); return this.client.test(name, AbortSignal.timeout(600000)); },
 
@@ -263,7 +386,7 @@ export class Engine {
       await validateCustomTool(t, taken); this.db.saveCustomTool({ ...t, id });
     },
     deleteCustomTool: async (id: string) => this.db.deleteCustomTool(id),
-    listTools: async () => this.tools().map((t) => ({ name: t.name, description: t.description, readOnly: !!t.readOnly })),
+    listTools: async () => this.allTools().concat(BUILT_IN.filter((t) => t.name === 'search_project')).map((t) => ({ name: t.name, description: t.description, readOnly: !!t.readOnly })),
     listLogs: async () => this.db.logs(),
   };
 }

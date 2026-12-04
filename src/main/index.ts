@@ -1,6 +1,8 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, Notification, shell, type IpcMainInvokeEvent } from 'electron';
-import type { AppEvent } from '@shared/types';
+import { activeTheme } from '@shared/appearance';
+import { isBusy, type AppEvent } from '@shared/types';
 import { Engine } from '../backend/engine';
 import { stopCommandChecker } from '../backend/security/commands';
 
@@ -25,11 +27,12 @@ function notify(e: AppEvent) {
 }
 
 function createWindow() {
-  nativeTheme.themeSource = 'dark';
+  // The window starts in the colors of the chosen theme, so nothing flashes before the interface is there.
+  const look = activeTheme(engine!.appearance.get(), nativeTheme.shouldUseDarkColors);
   Menu.setApplicationMenu(null);
   win = new BrowserWindow({
-    width: 1440, height: 900, minWidth: 820, minHeight: 560, show: false, backgroundColor: '#1a1918', title: 'Hearth',
-    titleBarStyle: 'hidden', titleBarOverlay: { color: '#00000000', symbolColor: '#a8a29a', height: 44 },
+    width: 1440, height: 900, minWidth: 820, minHeight: 560, show: false, backgroundColor: look.colors.bg, title: 'Hearth',
+    titleBarStyle: 'hidden', titleBarOverlay: { color: '#00000000', symbolColor: look.colors.dim, height: 44 },
     webPreferences: { preload: path.join(import.meta.dirname, '../preload/index.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, webviewTag: false, spellcheck: false },
   });
   win.once('ready-to-show', () => win?.show());
@@ -39,7 +42,7 @@ function createWindow() {
   win.webContents.session.setPermissionRequestHandler((_w, _p, done) => done(false));
   win.webContents.on('before-input-event', (_e, i) => { if (i.type === 'keyDown' && i.key === 'F12' && !app.isPackaged) win?.webContents.toggleDevTools(); });
   win.on('close', (e) => {
-    const busy = engine?.db.conversations().filter((c) => c.status === 'running' || c.status === 'waiting') ?? [];
+    const busy = engine?.db.conversations().filter(isBusy) ?? [];
     if (quitting || !busy.length || process.env.HEARTH_DATA_DIR) return;
     const choice = dialog.showMessageBoxSync(win!, { type: 'question', buttons: ['Keep working', 'Stop and quit'], defaultId: 0, cancelId: 0, message: 'Hearth is still working', detail: 'You can continue the task the next time you open the app.' });
     if (choice === 0) e.preventDefault();
@@ -56,15 +59,30 @@ function registerIpc(e: Engine) {
     if (!fromApp(ev)) return { error: 'Not allowed.' };
     try { return { value: await fn(...args) }; } catch (err) { return { error: (err as Error).message }; }
   });
-  handle('api', (name: string, args: unknown[]) => {
+  handle('api', async (name: string, args: unknown[]) => {
     if (!Object.hasOwn(api, name)) throw new Error('Unknown request.');
-    return api[name](...args);
+    const out = await api[name](...args);
+    // Windows keeps the list of programs that start with it, so a changed setting is passed on.
+    if (name === 'updateSettings' && typeof (args[0] as { openAtLogin?: unknown })?.openAtLogin === 'boolean' && app.isPackaged) app.setLoginItemSettings({ openAtLogin: e.settings.get().openAtLogin });
+    return out;
   });
   handle('pick-folder', async (title: string) => (await dialog.showOpenDialog(win!, { title, properties: ['openDirectory', 'createDirectory'] })).filePaths[0] ?? null);
   handle('pick-files', async () => (await dialog.showOpenDialog(win!, { title: 'Attach files', properties: ['openFile', 'multiSelections'] })).filePaths);
   handle('show-path', (p: string) => { if (typeof p === 'string' && path.isAbsolute(p)) shell.showItemInFolder(p); });
   handle('open-folder', async (p: string) => { const err = path.isAbsolute(p) ? await shell.openPath(`${p}${path.sep}`) : 'Not a folder'; if (err) throw new Error(err); });
   handle('open-link', (url: string) => { if (/^https?:\/\//.test(url)) return shell.openExternal(url); });
+  const color = (c: unknown) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c);
+  handle('chrome', (symbol: string, bg: string) => { if (color(symbol) && color(bg)) { win?.setBackgroundColor(bg); if (process.platform === 'win32') win?.setTitleBarOverlay({ color: '#00000000', symbolColor: symbol, height: 44 }); } });
+  // The interface never reads or writes files itself. The user chooses every one of these in a system dialog.
+  handle('save-text', async (name: string, text: string, kind: string) => {
+    const { filePath } = await dialog.showSaveDialog(win!, { defaultPath: path.join(app.getPath('documents'), String(name).replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-').slice(0, 120)), filters: [{ name: kind, extensions: [path.extname(name).slice(1) || 'txt'] }] });
+    if (filePath) fs.writeFileSync(filePath, String(text)); return filePath || null;
+  });
+  handle('open-text', async (kind: string, ext: string, large = false) => {
+    const f = (await dialog.showOpenDialog(win!, { properties: ['openFile'], filters: [{ name: kind, extensions: [ext] }] })).filePaths[0]; if (!f) return null;
+    if (fs.statSync(f).size > (large === true ? 300 : 2) * 1048576) throw new Error('This file is too large.'); return fs.readFileSync(f, 'utf8');
+  });
+  handle('pick-asset', async (kind: 'font' | 'image') => (await dialog.showOpenDialog(win!, { properties: ['openFile'], filters: [kind === 'font' ? { name: 'Fonts', extensions: ['woff2', 'woff', 'ttf', 'otf'] } : { name: 'Pictures', extensions: ['png', 'jpg', 'jpeg', 'webp'] }] })).filePaths[0] ?? null);
   handle('copy', (text: string) => clipboard.writeText(String(text)));
   handle('info', () => ({ version: app.getVersion(), electron: process.versions.electron, dataDir: app.getPath('userData') }));
 }
@@ -77,7 +95,7 @@ else {
       engine = new Engine({ dataDir: app.getPath('userData'), emit: (e) => { send(e); notify(e); }, trash: (p) => shell.trashItem(p) });
     } catch (e) { dialog.showErrorBox('Hearth cannot open its data', `${(e as Error).message}\n\nFolder: ${app.getPath('userData')}`); app.exit(1); return; }
     registerIpc(engine); createWindow();
-    void engine.runtime.start(); void engine.mcp.startAll();
+    const s = engine.settings.get(); void engine.runtime.start().then(() => (s.preloadModel && s.setupDone ? engine!.api.preload() : undefined)).catch(() => undefined); void engine.mcp.startAll();
   });
   app.on('window-all-closed', () => app.quit());
   app.on('before-quit', (e) => {

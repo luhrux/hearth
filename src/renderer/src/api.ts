@@ -14,3 +14,5 @@ export function ago(t: number) {
   const m = Math.floor((Date.now() - t) / 60000);
   return m < 1 ? 'now' : m < 60 ? `${m} min` : m < 1440 ? `${Math.floor(m / 60)} h` : m < 10080 ? `${Math.floor(m / 1440)} d` : new Date(t).toLocaleDateString();
 }
+/** "10 min ago", "just now" or a date. */
+export const since = (t: number) => { const a = ago(t); return a === 'now' ? 'just now' : /^\d+ (min|h|d)$/.test(a) ? `${a} ago` : a; };

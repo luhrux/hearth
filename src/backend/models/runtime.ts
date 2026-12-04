@@ -32,7 +32,7 @@ export class OllamaRuntime {
     const log = fs.openSync(this.logFile, 'w');
     this.child = spawn(s.ollamaExe, ['serve'], {
       windowsHide: true, stdio: ['ignore', log, log],
-      env: safeEnv({ OLLAMA_HOST: new URL(s.ollamaUrl).host, OLLAMA_MODELS: s.modelsDir, OLLAMA_FLASH_ATTENTION: '1', OLLAMA_KV_CACHE_TYPE: 'q8_0', OLLAMA_NUM_PARALLEL: '1', OLLAMA_MAX_LOADED_MODELS: '1', OLLAMA_NO_CLOUD: '1' }),
+      env: safeEnv({ OLLAMA_HOST: new URL(s.ollamaUrl).host, OLLAMA_MODELS: s.modelsDir, OLLAMA_FLASH_ATTENTION: '1', OLLAMA_KV_CACHE_TYPE: 'q8_0', OLLAMA_NUM_PARALLEL: '1', OLLAMA_MAX_LOADED_MODELS: '1', OLLAMA_NO_CLOUD: '1', ...(s.integratedGpu ? { OLLAMA_IGPU_ENABLE: '1' } : {}), ...(s.spreadGpus ? { OLLAMA_SCHED_SPREAD: '1' } : {}) }),
     });
     fs.closeSync(log);
     const me = this.child; let gone = false;

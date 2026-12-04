@@ -1,12 +1,15 @@
-import { Download, Plug, RefreshCw, Trash2, X } from 'lucide-react';
+import { Plug, Trash2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { MEMORY_CATEGORIES, type CatalogModel, type CustomTool, type HardwareStatus, type LogEntry, type McpServerState, type Memory, type MemoryCategory, type ModelTest } from '@shared/types';
-import { ago, api, bytes, gib, native } from './api';
-import { attempt, refreshModels, saveSettings, toast, useStore } from './store';
-import { Dialog, Meter, Text, Toggle } from './ui';
+import type { CustomTool, LogEntry, McpServerState, Memory, MemoryCategory, StoragePart } from '@shared/types';
+import { ago, api, bytes, native } from './api';
+import { COMMANDS, keyOf, pressed } from './commands';
+import { useLook } from './look';
+import { CATEGORY, MemoryDialog } from './Project';
+import { attempt, refreshList, saveSettings, showModels, toast, useStore } from './store';
+import { ToolRules } from './ToolRules';
+import { Dialog, Range, Reset, Segments, Text, Toggle } from './ui';
 
-const TABS = [['general', 'General'], ['models', 'Models'], ['permissions', 'Permissions'], ['memory', 'Memory'], ['tools', 'Tools and MCP'], ['log', 'Activity log'], ['about', 'About']] as const;
-const CATEGORY: Record<MemoryCategory, string> = { preference: 'Preference', project: 'Project', decision: 'Decision', task: 'Earlier task', progress: 'Progress', discovery: 'Discovery' };
+const TABS = [['general', 'General'], ['answers', 'Answers'], ['permissions', 'Permissions'], ['memory', 'Memory'], ['tools', 'Tools and MCP'], ['keys', 'Keyboard'], ['data', 'Data'], ['log', 'Activity log'], ['about', 'About']] as const;
 
 function General() {
   const s = useStore((x) => x.settings)!;
@@ -14,39 +17,55 @@ function General() {
     <Text id="un" label="Your name" value={s.userName} onSave={(v) => void saveSettings({ userName: v.trim() })} />
     <Text id="in" area label="Instructions for every conversation" value={s.instructions} placeholder="For example: answer in German, prefer Python, keep code simple." onSave={(v) => void saveSettings({ instructions: v })} />
     <div className="field"><label htmlFor="wr">Default workspace</label><div className="row"><input id="wr" readOnly value={s.workspaceRoot} /><button className="btn" onClick={async () => { const d = await native.pickFolder('Choose the workspace'); if (d) await saveSettings({ workspaceRoot: d }); }}>Choose</button></div><p className="small faint">Used for new conversations without a project.</p></div>
+    <div className="field"><span className="label">Hearth opens with</span><Segments label="Hearth opens with" value={s.startWith} options={{ new: 'A new conversation', last: 'The last conversation' }} onChange={(startWith) => void saveSettings({ startWith })} /></div>
+    <Toggle label="Load the model when Hearth opens" hint="The first answer then starts sooner. The model takes up memory from the beginning." value={s.preloadModel} onChange={(v) => void saveSettings({ preloadModel: v })} />
+    <Toggle label="Open Hearth when you sign in to Windows" value={s.openAtLogin} onChange={(v) => void saveSettings({ openAtLogin: v })} />
+    <div className="line"><div><b style={{ fontWeight: 550 }}>Appearance</b><p className="small dim">Themes, colors, fonts, layout and wallpaper.</p></div><button className="btn small" onClick={() => { useStore.setState({ settingsTab: null }); useLook.setState({ studio: true }); }}>Change the appearance</button></div>
     <div className="two"><Text id="ms" type="number" label="Steps before pausing" value={s.maxSteps} onSave={(v) => void saveSettings({ maxSteps: Number(v) })} /><Text id="mm" type="number" label="Minutes before pausing" value={s.maxMinutes} onSave={(v) => void saveSettings({ maxMinutes: Number(v) })} /></div>
     <Text id="ct" type="number" label="Seconds before a command is stopped" value={s.commandTimeoutSec} onSave={(v) => void saveSettings({ commandTimeoutSec: Number(v) })} />
   </>;
 }
 
-function Models() {
-  const { settings: s, models, pulls, runtime, install } = useStore(); const [hw, setHw] = useState<HardwareStatus | null>(null); const [catalog, setCatalog] = useState<CatalogModel[]>([]); const [name, setName] = useState('');
-  const [tests, setTests] = useState<Record<string, ModelTest | 'running'>>({}); const [remove, setRemove] = useState<string | null>(null); const [max, setMax] = useState(0); const [installing, setInstalling] = useState(false);
-  useEffect(() => { let on = true; const tick = async () => { const h = await api.hardware().catch(() => null); if (on && h) setHw(h); }; void tick(); const t = setInterval(() => void tick(), 2500); void api.catalog().then(setCatalog); return () => { on = false; clearInterval(t); }; }, []);
+function Answers() {
+  const { settings: s, models } = useStore(); const [max, setMax] = useState(0);
   useEffect(() => { if (s && models.some((m) => m.name === s.model)) void api.modelDetails(s.model).then((d) => setMax(d.contextLength), () => setMax(0)); }, [s?.model, models.length]);
   if (!s) return null;
-  const pull = (n: string) => void attempt(() => api.pullModel(n)); const suggestions = catalog.filter((c) => !models.some((m) => m.name === c.name) && !pulls[c.name]);
-  const test = async (n: string) => { setTests((t) => ({ ...t, [n]: 'running' })); const r = await attempt(() => api.testModel(n)); setTests((t) => { const x = { ...t }; if (r) x[n] = r; else delete x[n]; return x; }); };
-  return <><h2>Models</h2>
-    <div className="line"><div className="row"><i className={`dot ${runtime?.state === 'running' ? 'ok' : runtime?.state === 'starting' ? 'run' : 'bad'}`} /><span>{runtime?.state === 'running' ? `Ollama ${runtime.version} is running` : runtime?.state === 'starting' ? 'Ollama is starting' : runtime?.state === 'missing' ? 'Ollama is not installed' : runtime?.error || 'Ollama is stopped'}</span></div>
-      {runtime?.state === 'missing' ? <button className="btn small primary" disabled={installing} onClick={async () => { setInstalling(true); await attempt(() => api.installRuntime()); setInstalling(false); }}>{installing ? `Installing ${install?.total ? Math.round((install.completed / install.total) * 100) : 0}%` : 'Install'}</button> : <button className="btn small" onClick={() => void attempt(() => api.restartRuntime())}><RefreshCw size={13} />Restart</button>}</div>
-    {hw && <div className="two">
-      {hw.gpu && <div className="col" style={{ gap: 5 }}><span className="small">{hw.gpu.name}, {Math.round(hw.gpu.temperature)} °C</span><Meter value={hw.gpu.vramUsed / hw.gpu.vramTotal} warn={hw.gpu.vramUsed / hw.gpu.vramTotal > 0.95} /><span className="small faint">{gib(hw.gpu.vramUsed)} of {gib(hw.gpu.vramTotal)} graphics memory, {hw.gpu.utilization}% busy</span></div>}
-      <div className="col" style={{ gap: 5 }}><span className="small">Memory</span><Meter value={1 - hw.ramFree / hw.ramTotal} warn={hw.ramFree / hw.ramTotal < 0.07} /><span className="small faint">{gib(hw.ramTotal - hw.ramFree)} of {gib(hw.ramTotal)} in use</span></div></div>}
-    <div className="rows">{models.map((m) => { const t = tests[m.name]; const l = hw?.loaded.find((x) => x.name === m.name); return <div key={m.name} className="col">
-      <div className="row"><span className="grow clip" style={{ fontWeight: 550 }}>{m.name}</span>{l && <span className="tag">Loaded, {Math.round((100 * l.sizeVram) / l.size)}% on GPU</span>}{m.name === s.model ? <span className="tag ember">Default</span> : <button className="btn small" onClick={() => void saveSettings({ model: m.name })}>Make default</button>}</div>
-      <div className="row"><span className="small faint grow">{m.parameterSize} {m.quantization}, {bytes(m.size)}</span>{l && <button className="ghost" onClick={() => void attempt(() => api.unloadModel(m.name))}>Unload</button>}<button className="ghost" disabled={t === 'running'} onClick={() => void test(m.name)}>{t === 'running' ? 'Testing' : 'Test'}</button><button className="ghost" aria-label={`Delete ${m.name}`} onClick={() => setRemove(m.name)}><Trash2 size={13} /></button></div>
-      {t && t !== 'running' && <p className="small" style={{ color: t.ok ? '#86b97a' : '#e3b558' }}>{t.ok ? 'Works well here.' : 'Has problems here.'} Answers: {t.generates ? 'yes' : 'no'}. Tools: {t.toolCalls ? 'yes' : 'no'}. Context: {t.loadedContext.toLocaleString()} tokens. Speed: {t.tokensPerSecond.toFixed(1)} tokens per second, {t.gpuPercent}% on the graphics card. {t.notes.join(' ')}</p>}
-    </div>; })}{!models.length && <div className="dim small">No models are downloaded yet.</div>}
-      {Object.entries(pulls).map(([n, p]) => <div key={n} className="col"><div className="row"><span className="grow">{n}</span><span className="small dim">{p.error || (p.total ? `${bytes(p.completed)} of ${bytes(p.total)}` : p.status)}</span>{p.done ? <button className="ghost" onClick={() => useStore.setState((x) => { const y = { ...x.pulls }; delete y[n]; return { pulls: y }; })}>Dismiss</button> : <button className="ghost" onClick={() => void api.cancelPull(n)}>Cancel</button>}</div><Meter value={p.total ? p.completed / p.total : 0} /></div>)}</div>
-    <div className="field"><label htmlFor="pn">Download a model</label><form className="row" onSubmit={(e) => { e.preventDefault(); if (name.trim()) pull(name); setName(''); }}><input id="pn" value={name} placeholder="Name from ollama.com/library, such as qwen3.5:9b" onChange={(e) => setName(e.target.value)} /><button className="btn" disabled={!name.trim()}><Download size={14} />Download</button></form>
-      {suggestions.map((c) => <div key={c.name} className="row small"><span className="grow dim"><b style={{ color: 'var(--text)', fontWeight: 550 }}>{c.label}</b> ({c.sizeGb.toFixed(1)} GB). {c.description}</span><button className="btn small" onClick={() => pull(c.name)}>Download</button></div>)}</div>
-    <div className="field"><label htmlFor="cx">Context length: {s.numCtx.toLocaleString()} tokens</label><select id="cx" value={s.numCtx} onChange={(e) => void saveSettings({ numCtx: Number(e.target.value) })}>{[...new Set([8192, 16384, 24576, 32768, 49152, 65536, 98304, 131072, s.numCtx])].sort((a, b) => a - b).filter((n) => !max || n <= max || n === s.numCtx).map((n) => <option key={n} value={n}>{n.toLocaleString()}</option>)}</select><p className="small faint">How much the model can keep in view. More needs more memory and can be slower.{max > 0 && ` This model supports up to ${max.toLocaleString()}.`}</p></div>
-    <div className="field"><label htmlFor="bu">Shorten older messages at {Math.round(s.contextBudget * 100)}% of the context</label><input id="bu" type="range" min={0.4} max={0.95} step={0.05} value={s.contextBudget} onChange={(e) => void saveSettings({ contextBudget: Number(e.target.value) })} /></div>
+  return <><h2>Answers</h2>
+    <div className="line"><div><b style={{ fontWeight: 550 }}>Standard model</b><p className="small dim">{s.model || 'None yet'}</p></div><button className="btn small" onClick={() => showModels()}>Choose a model</button></div>
     <Toggle label="Let the model think first" hint="Slower answers, but better results on hard tasks." value={s.thinking} onChange={(v) => void saveSettings({ thinking: v })} />
-    <div className="two"><Text id="te" type="number" label="Temperature" hint="Lower is more predictable." value={s.temperature} onSave={(v) => void saveSettings({ temperature: Number(v) })} /><Text id="tp" type="number" label="Top P" value={s.topP} onSave={(v) => void saveSettings({ topP: Number(v) })} /><Text id="mo" type="number" label="Longest answer, in tokens" value={s.maxOutput} onSave={(v) => void saveSettings({ maxOutput: Number(v) })} /><Text id="ka" type="number" label="Minutes to keep the model loaded" value={s.keepAliveMin} onSave={(v) => void saveSettings({ keepAliveMin: Number(v) })} /></div>
-    <div className="field"><label htmlFor="md">Models folder</label><div className="row"><input id="md" readOnly value={s.modelsDir} /><button className="btn" onClick={async () => { const d = await native.pickFolder('Choose the models folder'); if (d) { await saveSettings({ modelsDir: d }); toast('Models already downloaded stay in the old folder. Move them yourself to keep them.'); } }}>Choose</button></div></div>
-    {remove && <Dialog title={`Delete ${remove}?`} onClose={() => setRemove(null)}><p className="dim">The model files are removed. You can download the model again later.</p><div className="row" style={{ justifyContent: 'flex-end' }}><button className="btn" onClick={() => setRemove(null)}>Cancel</button><button className="btn danger" onClick={async () => { await attempt(() => api.deleteModel(remove)); setRemove(null); await refreshModels(); }}>Delete</button></div></Dialog>}
+    <div className="field"><label htmlFor="cx">Context length</label><select id="cx" value={s.numCtx} onChange={(e) => void saveSettings({ numCtx: Number(e.target.value) })}>{[...new Set([8192, 16384, 24576, 32768, 49152, 65536, 98304, 131072, s.numCtx])].sort((x, y) => x - y).filter((n) => !max || n <= max || n === s.numCtx).map((n) => <option key={n} value={n}>{n.toLocaleString()} tokens</option>)}</select><p className="small faint">How much the model can keep in view. More needs more memory and can be slower.{max > 0 && ` This model supports up to ${max.toLocaleString()}.`}</p></div>
+    <Range label="Shorten older messages when the context is this full" value={s.contextBudget} min={0.4} max={0.95} step={0.05} unit="%" onChange={(v) => void saveSettings({ contextBudget: v })} onReset={s.contextBudget !== 0.85 ? () => void saveSettings({ contextBudget: 0.85 }) : undefined} />
+    <div className="two"><Text id="te" type="number" label="Temperature" hint="Lower is more predictable. 0.6 suits most work." value={s.temperature} onSave={(v) => void saveSettings({ temperature: Number(v) })} /><Text id="tp" type="number" label="Top P" hint="How many likely words are considered, from 0 to 1." value={s.topP} onSave={(v) => void saveSettings({ topP: Number(v) })} /><Text id="tk" type="number" label="Top K" hint="0 uses the standard of the model." value={s.topK} onSave={(v) => void saveSettings({ topK: Number(v) })} /><Text id="mo" type="number" label="Longest answer, in tokens" value={s.maxOutput} onSave={(v) => void saveSettings({ maxOutput: Number(v) })} /></div>
+    <Text id="ka" type="number" label="Minutes to keep the model loaded" hint="After that its memory is free for other programs, and the next answer takes longer to start." value={s.keepAliveMin} onSave={(v) => void saveSettings({ keepAliveMin: Number(v) })} />
+  </>;
+}
+
+function Shortcuts() {
+  const s = useStore((x) => x.settings)!; const [rec, setRec] = useState('');
+  useEffect(() => {
+    if (!rec) return;
+    const key = (e: KeyboardEvent) => {
+      e.preventDefault(); e.stopPropagation(); if (e.key === 'Escape') { setRec(''); return; } const k = pressed(e); if (!k) return;
+      if (!/Ctrl|Alt|Win/.test(k) && !/^(Shift\+)?F\d+$/.test(k)) { toast('Use Ctrl or Alt together with another key, so typing is not disturbed.', 'error'); return; }
+      const other = COMMANDS.find((c) => c.id !== rec && keyOf(c) === k); if (other) { toast(`${k} already belongs to "${other.name}".`, 'error'); return; }
+      setRec(''); void saveSettings({ shortcuts: { ...s.shortcuts, [rec]: k } });
+    };
+    window.addEventListener('keydown', key, true); return () => window.removeEventListener('keydown', key, true);
+  }, [rec, s.shortcuts]);
+  const reset = (id: string) => { const x = { ...s.shortcuts }; delete x[id]; void saveSettings({ shortcuts: x }); };
+  return <><h2>Keyboard</h2><p className="dim">Click a shortcut and press the new keys. Escape cancels.</p>
+    <div className="rows" data-recording={rec || undefined}>{COMMANDS.map((c) => { const k = keyOf(c); return <div key={c.id} className="row"><span className="grow">{c.name}</span>{c.id === 'rescue' ? <kbd title="Always the same, so a theme that went wrong can be undone">{k}</kbd> : <><button className={`keycap ${rec === c.id ? 'on' : ''}`} aria-label={`Change the shortcut for ${c.name}, now ${k || 'none'}`} onClick={() => setRec(rec === c.id ? '' : c.id)}>{rec === c.id ? 'Press keys' : k || 'None'}</button>{k && <button className="ghost" aria-label={`Remove the shortcut for ${c.name}`} title="No shortcut" onClick={() => void saveSettings({ shortcuts: { ...s.shortcuts, [c.id]: '' } })}><X size={13} /></button>}<Reset name={c.name} on={c.id in s.shortcuts ? () => reset(c.id) : undefined} /></>}</div>; })}</div></>;
+}
+
+function Data() {
+  const [parts, setParts] = useState<StoragePart[] | null>(null); const [ask, setAsk] = useState<StoragePart | 'archive' | null>(null); const load = () => void attempt(() => api.storage()).then((l) => l && setParts(l)); useEffect(load, []);
+  const WHY: Record<string, string> = { backups: 'File changes of the assistant can then no longer be undone. The files themselves stay as they are.', index: 'It is built again when you next ask something in a project.', logs: 'Only technical notes about the AI runtime are removed.' };
+  return <><h2>Data</h2><p className="dim">Everything Hearth stores is on this computer. Nothing is sent anywhere, and there are no usage statistics.</p>
+    <div className="rows">{!parts ? <div className="dim">Measuring</div> : parts.map((p) => <div key={p.id} className="row"><div className="grow"><p>{p.name}</p><button className="link small plain clip" title="Show in folder" style={{ maxWidth: '100%', color: 'var(--faint)' }} onClick={() => void native.showPath(p.path)}>{p.path}</button></div><span className="num dim">{bytes(p.bytes)}</span>{p.clearable && <button className="btn small" disabled={!p.bytes} onClick={() => setAsk(p)}>Clear</button>}</div>)}</div>
+    <div className="line"><div><b style={{ fontWeight: 550 }}>Save all conversations</b><p className="small dim">One file with every message, for a backup or another computer. It is not encrypted.</p></div><button className="btn small" onClick={() => void attempt(async () => { const f = await native.saveText(`Hearth conversations ${new Date().toISOString().slice(0, 10)}.json`, await api.exportAll(), 'Hearth conversations'); if (f) toast(`Saved to ${f}`); })}>Save</button></div>
+    <div className="line"><div><b style={{ fontWeight: 550 }}>Bring conversations back</b><p className="small dim">Adds the conversations of such a file as new ones. Nothing you have is changed.</p></div><button className="btn small" onClick={() => void attempt(async () => { const t = await native.openText('Hearth conversations', 'json', true); if (t) { const n = await api.importConversations(t); await refreshList(); toast(`${n} conversation${n === 1 ? '' : 's'} added.`); } })}>Choose a file</button></div>
+    <div className="line"><div><b style={{ fontWeight: 550 }}>Delete the archive</b><p className="small dim">Removes all archived conversations for good.</p></div><button className="btn small danger" onClick={() => setAsk('archive')}>Delete</button></div>
+    {ask && <Dialog title={ask === 'archive' ? 'Delete all archived conversations?' : `Clear "${ask.name}"?`} onClose={() => setAsk(null)}><p className="dim">{ask === 'archive' ? 'They cannot be brought back unless you saved them before.' : WHY[ask.id]}</p><div className="row" style={{ justifyContent: 'flex-end' }}><button className="btn" onClick={() => setAsk(null)}>Cancel</button><button className="btn danger" onClick={async () => { setAsk(null); if (ask === 'archive') { const n = await attempt(() => api.deleteArchived()); if (n !== undefined) toast(n ? `${n} conversation${n === 1 ? '' : 's'} deleted.` : 'The archive is empty.'); await refreshList(); } else await attempt(() => api.clearStorage(ask.id)); load(); }}>{ask === 'archive' ? 'Delete' : 'Clear'}</button></div></Dialog>}
   </>;
 }
 
@@ -57,6 +76,7 @@ function Permissions() {
     <Toggle label="Internet access" hint="Web search, reading pages and downloads. Programs the assistant starts can still use the network by themselves." value={s.internet} onChange={(v) => void saveSettings({ internet: v })} />
     <Toggle label="Show the assistant's browser window" hint="It always uses an empty profile without your logins." value={s.browserVisible} onChange={(v) => void saveSettings({ browserVisible: v })} />
     <div className="field"><span className="label">Other folders the assistant may use</span><div className="rows">{s.extraFolders.map((f) => <div key={f} className="row"><span className="grow clip">{f}</span><button className="ghost" aria-label={`Remove ${f}`} onClick={() => void saveSettings({ extraFolders: s.extraFolders.filter((x) => x !== f) })}><X size={14} /></button></div>)}{!s.extraFolders.length && <div className="small dim">None. Only the workspace of each conversation.</div>}</div><div><button className="btn small" onClick={async () => { const d = await native.pickFolder('Choose a folder'); if (d) await saveSettings({ extraFolders: [...new Set([...s.extraFolders, d])] }); }}>Add a folder</button></div></div>
+    <section className="col"><h3 className="cap">Single tools</h3><p className="small dim">Make the rules stricter for a tool. The safety questions below always stay.</p><ToolRules value={s.toolRules} onChange={(toolRules) => void saveSettings({ toolRules })} /></section>
     <div className="field"><span className="label">Always asked, in every mode</span><p className="small dim">Deleting files, administrator rights, installing software, changing the registry or services, git commands that discard work, uploading data, running downloaded programs, and files that hold credentials.</p></div>
     <div className="field"><span className="label">Never done</span><p className="small dim">Formatting drives, changing boot settings, deleting backups made by Windows, switching off virus protection, and typing passwords into websites.</p></div>
   </>;
@@ -69,8 +89,7 @@ function Memories() {
     <Toggle label="Remember things between conversations" hint="Stored only on this computer. A few matching memories are sent with each message." value={s.memoryEnabled} onChange={(v) => void saveSettings({ memoryEnabled: v })} />
     <div><button className="btn small" onClick={() => setEdit({ category: 'preference', projectId: null, content: '' })}>Add a memory</button></div>
     <div className="rows">{list.map((m) => <div key={m.id} className="row"><div className="grow"><p>{m.content}</p><span className="small faint">{CATEGORY[m.category]}{m.projectId && `, ${projects.find((p) => p.id === m.projectId)?.name ?? 'project'}`}, {ago(m.updatedAt)}</span></div><button className="ghost" onClick={() => setEdit(m)}>Edit</button><button className="ghost" aria-label="Delete memory" onClick={async () => { await attempt(() => api.deleteMemory(m.id)); await load(); }}><Trash2 size={13} /></button></div>)}{!list.length && <div className="small dim">Nothing is stored yet.</div>}</div>
-    {edit && <Dialog title={edit.id ? 'Edit memory' : 'New memory'} onClose={() => setEdit(null)}><textarea rows={4} aria-label="Memory" value={edit.content} onChange={(e) => setEdit({ ...edit, content: e.target.value })} /><div className="two"><select aria-label="Category" value={edit.category} onChange={(e) => setEdit({ ...edit, category: e.target.value as MemoryCategory })}>{MEMORY_CATEGORIES.map((c) => <option key={c} value={c}>{CATEGORY[c]}</option>)}</select><select aria-label="Project" value={edit.projectId ?? ''} onChange={(e) => setEdit({ ...edit, projectId: e.target.value || null })}><option value="">All projects</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>
-      <div className="row" style={{ justifyContent: 'flex-end' }}><button className="btn" onClick={() => setEdit(null)}>Cancel</button><button className="btn primary" disabled={!edit.content.trim()} onClick={async () => { if (await attempt(() => api.saveMemory(edit))) { setEdit(null); await load(); } }}>Save</button></div></Dialog>}
+    {edit && <MemoryDialog start={edit} onClose={() => { setEdit(null); void load(); }} />}
   </>;
 }
 
@@ -114,7 +133,7 @@ function About() {
   return <><h2>About</h2><p>Hearth {i?.version}</p><p className="dim">A private assistant that runs on your own computer. Models run locally through Ollama.</p>{i && <div className="field"><span className="label">Your data</span><p className="small dim">Conversations, memories, settings and undo copies are in {i.dataDir}</p><div><button className="btn small" onClick={() => void attempt(() => native.openFolder(i.dataDir))}>Open data folder</button></div></div>}</>;
 }
 
-const VIEW = { general: General, models: Models, permissions: Permissions, memory: Memories, tools: Tools, log: Log, about: About } as Record<string, () => React.ReactNode>;
+const VIEW = { general: General, answers: Answers, keys: Shortcuts, data: Data, permissions: Permissions, memory: Memories, tools: Tools, log: Log, about: About } as Record<string, () => React.ReactNode>;
 export function SettingsDialog() {
   const tab = useStore((s) => s.settingsTab)!; const View = VIEW[tab] ?? General; const close = () => useStore.setState({ settingsTab: null });
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && !(e.target as HTMLElement).closest?.('.dialog')) close(); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, []);

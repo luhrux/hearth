@@ -15,6 +15,10 @@ const bridge = {
   showPath: (p: string): Promise<void> => ask('show-path', p),
   openFolder: (p: string): Promise<void> => ask('open-folder', p),
   openLink: (u: string): Promise<void> => ask('open-link', u),
+  setChrome: (symbol: string, bg: string): Promise<void> => ask('chrome', symbol, bg),
+  saveText: (name: string, text: string, kind: string): Promise<string | null> => ask('save-text', name, text, kind),
+  openText: (kind: string, ext: string, large = false): Promise<string | null> => ask('open-text', kind, ext, large),
+  pickAsset: (kind: 'font' | 'image'): Promise<string | null> => ask('pick-asset', kind),
   copy: (t: string): Promise<void> => ask('copy', t),
   info: (): Promise<{ version: string; electron: string; dataDir: string }> => ask('info'),
 };

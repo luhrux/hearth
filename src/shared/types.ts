@@ -1,8 +1,12 @@
 // Types shared by the engine, the Electron main process and the interface.
+import type { BenchmarkResult, BenchPart, GpuInfo, HardwareOverrides } from './platform';
 
 export type Role = 'user' | 'assistant' | 'tool';
 export type PermissionMode = 'ask' | 'auto' | 'readonly';
-export type RunStatus = 'idle' | 'running' | 'waiting' | 'interrupted';
+export type RunStatus = 'idle' | 'running' | 'waiting' | 'paused' | 'interrupted';
+export const isBusy = (c: { status: RunStatus } | null | undefined) => c?.status === 'running' || c?.status === 'waiting' || c?.status === 'paused';
+/** What the user decided about one tool. Tools without an entry follow the normal rules. Nothing here can skip a safety question. */
+export type ToolRule = 'ask' | 'off';
 export type Risk = 'safe' | 'ask' | 'danger' | 'blocked';
 
 export interface ToolCall { id: string; name: string; args: Record<string, unknown> }
@@ -20,9 +24,16 @@ export interface PlanStep { title: string; status: 'pending' | 'in_progress' | '
 export interface Conversation {
   id: string; title: string; projectId: string | null; favorite: boolean; workspace: string; model: string | null;
   mode: PermissionMode; status: RunStatus; plan: PlanStep[]; summary: string; summaryUpTo: number;
-  inputTokens: number; outputTokens: number; createdAt: number; updatedAt: number;
+  inputTokens: number; outputTokens: number; createdAt: number; updatedAt: number; archived: boolean;
+  /** The conversation this one was branched from. */
+  parentId: string | null;
 }
-export interface Project { id: string; name: string; path: string; instructions: string; createdAt: number }
+export interface ProjectSettings { mode: PermissionMode | null; model: string | null; toolRules: Record<string, ToolRule> }
+export interface Project { id: string; name: string; path: string; instructions: string; createdAt: number; settings: ProjectSettings }
+export interface ProjectTask { id: string; title: string; status: RunStatus; done: number; steps: number; files: number; tokens: number; updatedAt: number; archived: boolean }
+export interface ProjectPage { project: Project; tasks: ProjectTask[]; memories: Memory[]; docs: string[]; index: { files: number; updatedAt: number; complete: boolean } }
+export interface FoundMessage { conversationId: string; title: string; messageId: string; role: Role; before: string; match: string; after: string; createdAt: number }
+export interface StoragePart { id: string; name: string; path: string; bytes: number; clearable: boolean }
 
 export const MEMORY_CATEGORIES = ['preference', 'project', 'decision', 'task', 'progress', 'discovery'] as const;
 export type MemoryCategory = (typeof MEMORY_CATEGORIES)[number];
@@ -41,20 +52,24 @@ export interface Settings {
   contextBudget: number; maxSteps: number; maxMinutes: number; commandTimeoutSec: number; mode: PermissionMode; internet: boolean; browserVisible: boolean;
   workspaceRoot: string; extraFolders: string[]; instructions: string; memoryEnabled: boolean; userName: string;
   ollamaUrl: string; ollamaExe: string; modelsDir: string; browsersDir: string; keepAliveMin: number;
+  /** Address of another model server on this computer, or empty. */
+  serverUrl: string; topK: number; hardware: HardwareOverrides; integratedGpu: boolean;
+  /** Layers on the graphics card. -1 lets the runtime decide. */
+  gpuLayers: number; spreadGpus: boolean;
+  toolRules: Record<string, ToolRule>;
+  /** Own keys for commands of the interface. An empty text means no key. */
+  shortcuts: Record<string, string>;
+  startWith: 'new' | 'last'; openAtLogin: boolean; preloadModel: boolean;
 }
 
-export interface ModelInfo { name: string; size: number; modifiedAt: string; parameterSize: string; quantization: string; family: string }
-export interface ModelDetails { name: string; contextLength: number; capabilities: string[]; parameterSize: string; quantization: string }
+export interface ModelInfo { name: string; size: number; modifiedAt: string; parameterSize: string; quantization: string; family: string; digest: string }
+export interface ModelDetails { name: string; contextLength: number; capabilities: string[]; parameterSize: string; quantization: string; architecture: string; layers: number; experts: number; expertsUsed: number; cachePerToken: number; license: string }
 export interface ModelTest {
   ok: boolean; generates: boolean; toolCalls: boolean; contextOk: boolean; gpuPercent: number; tokensPerSecond: number; loadedContext: number; sizeBytes: number; notes: string[];
 }
-export interface CatalogModel { name: string; label: string; sizeGb: number; description: string; recommended: boolean }
 export interface LoadedModel { name: string; size: number; sizeVram: number; contextLength: number }
-export interface HardwareStatus {
-  os: string; cpu: string; cores: number; ramTotal: number; ramFree: number;
-  gpu: { name: string; driver: string; vramTotal: number; vramUsed: number; utilization: number; temperature: number } | null;
-  loaded: LoadedModel[]; disks: { name: string; free: number }[];
-}
+export interface HardwareStatus { ramTotal: number; ramFree: number; gpus: GpuInfo[]; loaded: LoadedModel[] }
+export interface BenchProgress { model: string; part: BenchPart; text: string; done: number; total: number }
 export interface RuntimeStatus { state: 'missing' | 'stopped' | 'starting' | 'running' | 'error'; version: string; error: string; url: string; exe: string }
 
 export interface PermissionRequest {
@@ -89,6 +104,7 @@ export type AppEvent =
   | { type: 'pull'; model: string; status: string; completed: number; total: number; done: boolean; error: string }
   | { type: 'install'; status: string; completed: number; total: number; done: boolean; error: string }
   | { type: 'mcp'; servers: McpServerState[] }
+  | { type: 'benchmark'; progress: BenchProgress | null; result: BenchmarkResult | null; error: string }
   | { type: 'error'; conversationId: string; message: string };
 
 export interface ConversationView {

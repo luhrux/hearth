@@ -1,45 +1,75 @@
-import { useEffect } from 'react';
+import { useEffect, useState, type PointerEvent, type ReactNode } from 'react';
 import { Chat } from './Chat';
+import { COMMANDS, onKey, sides, STUDIO } from './commands';
+import { editLayout, useLayout, useLook } from './look';
+import { ModelsPage } from './Models';
+import { Palette } from './Palette';
 import { Panel } from './Panel';
+import { ProjectView } from './Project';
 import { SettingsDialog } from './Settings';
 import { Sidebar } from './Sidebar';
-import { boot, newChat, toast, useStore } from './store';
+import { boot, toast, useStore } from './store';
+import { Studio } from './Studio';
 import { Wizard } from './Wizard';
 
 export function Logo({ size = 20 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
-      <path d="M4 29V15C4 8.4 9.4 3 16 3s12 5.4 12 12v14h-5.5V15.4a6.5 6.5 0 0 0-13 0V29z" fill="#ece8e3" />
-      <path d="M16 29c-3 0-4.9-2-4.9-4.6 0-3.4 3.6-4.4 3.7-8.4 3.2 1.600 6.100 4.700 6.100 8.200C20.900 27 19 29 16 29z" fill="#e8834a" />
+      <path d="M4 29V15C4 8.4 9.4 3 16 3s12 5.4 12 12v14h-5.500V15.400a6.500 6.500 0 0 0-13 0V29z" fill="var(--text)" />
+      <path d="M16 29c-3 0-4.900-2-4.900-4.600 0-3.400 3.600-4.400 3.700-8.400 3.200 1.600 6.100 4.700 6.100 8.200C20.900 27 19 29 16 29z" fill="var(--accent)" />
     </svg>
   );
 }
 
+const LIMITS = { sidebar: [180, 480], panel: [240, 720] } as const;
+/** A side panel with an edge that can be dragged, or moved with the arrow keys. */
+function Side({ which, over, edge, children }: { which: 'sidebar' | 'panel'; over: boolean; edge: boolean; children: ReactNode }) {
+  const l = useLayout()[which]; const [lo, hi] = LIMITS[which]; const toMain = l.side === 'left' ? 1 : -1;
+  const size = (w: number) => editLayout((x) => { x[which].width = Math.round(Math.min(hi, Math.max(lo, w))); }, `${which}-width`);
+  const drag = (e: PointerEvent<HTMLDivElement>) => {
+    e.preventDefault(); const t = e.currentTarget; t.setPointerCapture(e.pointerId); const x0 = e.clientX; const w0 = l.width; document.body.classList.add('sizing');
+    const move = (m: globalThis.PointerEvent) => size(w0 + (m.clientX - x0) * toMain); const end = () => { t.removeEventListener('pointermove', move); t.removeEventListener('pointerup', end); t.removeEventListener('pointercancel', end); document.body.classList.remove('sizing'); };
+    t.addEventListener('pointermove', move); t.addEventListener('pointerup', end); t.addEventListener('pointercancel', end);
+  };
+  return (
+    <div className={`side ${l.side} ${over ? 'over' : ''} ${edge ? 'edge' : ''}`} style={{ width: l.width }}>{children}
+      <div className="sizer" role="separator" aria-orientation="vertical" aria-label={`Width of the ${which === 'sidebar' ? 'sidebar' : 'activity panel'}`} aria-valuenow={l.width} aria-valuemin={lo} aria-valuemax={hi} tabIndex={0} onPointerDown={drag}
+        onKeyDown={(e) => { const d = e.key === 'ArrowRight' ? 16 : e.key === 'ArrowLeft' ? -16 : 0; if (d) { e.preventDefault(); size(l.width + d * toMain); } }} /></div>
+  );
+}
+
+function Workspace() {
+  const view = useStore((s) => s.view); useStore((s) => s.peek); useStore((s) => s.current?.id); const layout = useLayout(); const studio = useLook((s) => s.studio); const [width, setWidth] = useState(window.innerWidth);
+  useEffect(() => { const f = () => setWidth(window.innerWidth); window.addEventListener('resize', f); return () => window.removeEventListener('resize', f); }, []);
+  const s = sides(width, studio); const bar = s.sidebar && { key: 'sidebar' as const, over: s.sidebarOver, el: <Sidebar /> }; const act = s.panel && { key: 'panel' as const, over: s.panelOver, el: <Panel /> };
+  const at = (side: 'left' | 'right') => [side === 'left' ? bar : act, side === 'left' ? act : bar].filter((x) => x && layout[x.key].side === side) as { key: 'sidebar' | 'panel'; over: boolean; el: ReactNode }[];
+  // The window buttons lie above whatever is furthest to the right, so that part keeps its corner free.
+  const right = at('right'); const last = right.filter((x) => !x.over).at(-1)?.key; const draw = (x: { key: 'sidebar' | 'panel'; over: boolean; el: ReactNode }) => <Side key={x.key} which={x.key} over={x.over} edge={!studio && (x.over || x.key === last)}>{x.el}</Side>;
+  return (
+    <div className="app">
+      {at('left').map(draw)}
+      <div className={`center ${!studio && !last ? 'edge' : ''}`}>{view === 'models' ? <ModelsPage /> : view === 'project' ? <ProjectView /> : <Chat />}</div>
+      {right.map(draw)}
+      {studio && <div className="studio-wrap edge" style={{ width: STUDIO }}><Studio /></div>}
+    </div>
+  );
+}
+
 export function App() {
-  const ready = useStore((s) => s.ready); const setupDone = useStore((s) => s.settings?.setupDone); const tab = useStore((s) => s.settingsTab);
-  const panel = useStore((s) => s.panel); const sidebar = useStore((s) => s.sidebar); const current = useStore((s) => !!s.current); const toasts = useStore((s) => s.toasts);
+  const ready = useStore((s) => s.ready); const setupDone = useStore((s) => s.settings?.setupDone); const tab = useStore((s) => s.settingsTab); const palette = useStore((s) => s.palette); const toasts = useStore((s) => s.toasts);
   useEffect(() => {
     boot().catch((e) => toast((e as Error).message, 'error'));
-    const key = (e: KeyboardEvent) => {
-      if (!e.ctrlKey || !useStore.getState().settings?.setupDone) return;
-      if (e.key === 'n') { e.preventDefault(); void newChat(); } else if (e.key === ',') { e.preventDefault(); useStore.setState({ settingsTab: 'general' }); }
-      else if (e.key === 'b') { e.preventDefault(); useStore.setState((s) => ({ sidebar: !s.sidebar })); } else if (e.key === 'j') { e.preventDefault(); useStore.setState((s) => ({ panel: !s.panel })); }
-    };
     const block = (e: DragEvent) => e.preventDefault();
-    window.addEventListener('keydown', key); window.addEventListener('dragover', block); window.addEventListener('drop', block);
-    return () => { window.removeEventListener('keydown', key); window.removeEventListener('dragover', block); window.removeEventListener('drop', block); };
+    window.addEventListener('keydown', onKey); window.addEventListener('dragover', block); window.addEventListener('drop', block);
+    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('dragover', block); window.removeEventListener('drop', block); };
   }, []);
   return (
     <>
-      {ready && (
-        <div className={`app ${panel && current ? 'with-panel' : ''}`}>
-          {sidebar ? <Sidebar /> : <div />}
-          <Chat />
-          {panel && current ? <Panel /> : <div />}
-        </div>
-      )}
+      <div className="wall" aria-hidden="true" />
+      {ready && setupDone && <Workspace />}
       {ready && !setupDone && <Wizard />}
       {tab && <SettingsDialog />}
+      {palette && <Palette commands={COMMANDS} />}
       <div className="toasts" role="status">{toasts.map((t) => <div key={t.id} className={`toast ${t.kind}`}>{t.text}</div>)}</div>
     </>
   );

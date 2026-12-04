@@ -2,7 +2,7 @@ import type { LoadedModel, ModelDetails, ModelInfo, ModelTest, Settings, ToolCal
 
 export interface ChatMessage { role: string; content: string; thinking?: string; images?: string[]; tool_calls?: { id?: string; function: { name: string; arguments: Record<string, unknown> } }[]; tool_name?: string; tool_call_id?: string }
 export interface ChatRequest { model: string; messages: ChatMessage[]; tools?: object[]; think?: boolean; numCtx: number; maxOutput: number; temperature: number; topP: number; keepAliveMin: number }
-export interface ChatResult { content: string; thinking: string; toolCalls: ToolCall[]; promptTokens: number; outputTokens: number; tokensPerSecond: number; doneReason: string }
+export interface ChatResult { content: string; thinking: string; toolCalls: ToolCall[]; promptTokens: number; outputTokens: number; tokensPerSecond: number; doneReason: string; loadMs: number; firstTokenMs: number; promptTokensPerSecond: number }
 
 export class OllamaError extends Error { constructor(message: string, readonly status = 0) { super(message); this.name = 'OllamaError'; } }
 let counter = 0;
@@ -50,16 +50,22 @@ export class OllamaClient {
   async version(): Promise<string | null> { try { return (await (await this.call('GET', '/api/version', undefined, AbortSignal.timeout(2500))).json()).version; } catch { return null; } }
   async list(): Promise<ModelInfo[]> {
     const j = await (await this.call('GET', '/api/tags')).json();
-    return (j.models ?? []).map((m: any) => ({ name: m.name, size: m.size, modifiedAt: m.modified_at, parameterSize: m.details?.parameter_size ?? '', quantization: m.details?.quantization_level ?? '', family: m.details?.family ?? '' }));
+    return (j.models ?? []).map((m: any) => ({ name: m.name, size: m.size, modifiedAt: m.modified_at, parameterSize: m.details?.parameter_size ?? '', quantization: m.details?.quantization_level ?? '', family: m.details?.family ?? '', digest: String(m.digest ?? '') }));
   }
   async show(model: string): Promise<ModelDetails> {
     const hit = this.details.get(model); if (hit) return hit;
     const j = await (await this.call('POST', '/api/show', { model })).json();
-    const ctx = Object.entries(j.model_info ?? {}).find(([k]) => k.endsWith('.context_length'))?.[1];
-    const d = { name: model, contextLength: Number(ctx) || 0, capabilities: j.capabilities ?? [], parameterSize: j.details?.parameter_size ?? '', quantization: j.details?.quantization_level ?? '' };
+    const info = j.model_info ?? {}; const arch = String(info['general.architecture'] ?? ''); const num = (k: string) => { const v = info[`${arch}.${k}`]; return Number(Array.isArray(v) ? Math.max(...v) : v) || 0; };
+    const ctx = Object.entries(info).find(([k]) => k.endsWith('.context_length'))?.[1]; const layers = num('block_count'); const heads = num('attention.head_count') || 1; const key = num('attention.key_length') || num('embedding_length') / heads;
+    const d: ModelDetails = {
+      name: model, contextLength: Number(ctx) || 0, capabilities: j.capabilities ?? [], parameterSize: j.details?.parameter_size ?? '', quantization: j.details?.quantization_level ?? '', architecture: arch, layers, experts: num('expert_count'), expertsUsed: num('expert_used_count'),
+      // Upper limit: models with a sliding window need less than this.
+      cachePerToken: Math.round(layers * (num('attention.head_count_kv') || heads) * (key + (num('attention.value_length') || key))), license: String(j.license ?? '').slice(0, 20000),
+    };
     this.details.set(model, d); return d;
   }
   async loaded(): Promise<LoadedModel[]> { const j = await (await this.call('GET', '/api/ps', undefined, AbortSignal.timeout(3000))).json(); return (j.models ?? []).map((m: any) => ({ name: m.name, size: m.size, sizeVram: m.size_vram, contextLength: m.context_length ?? 0 })); }
+  async load(model: string, numCtx: number, keepAliveMin: number) { const s = this.settings(); const d = await this.show(model); const n = s.hardware.cpuOnly ? 0 : s.gpuLayers; await (await this.call('POST', '/api/generate', { model, keep_alive: `${keepAliveMin}m`, options: { num_ctx: Math.min(numCtx, d.contextLength || numCtx), ...(n >= 0 ? { num_gpu: n } : {}) } })).text(); }
   async unload(model: string) { await (await this.call('POST', '/api/generate', { model, keep_alive: 0 })).text(); }
   async remove(model: string) { await this.call('DELETE', '/api/delete', { model }); this.details.delete(model); }
   async pull(model: string, onProgress: (status: string, completed: number, total: number) => void, signal: AbortSignal) {
@@ -78,16 +84,19 @@ export class OllamaClient {
     const caps = (await this.show(req.model)).capabilities;
     const body = {
       model: req.model, messages: req.messages, stream: true, tools: caps.includes('tools') ? req.tools : undefined, think: caps.includes('thinking') ? !!req.think : undefined, keep_alive: `${req.keepAliveMin}m`,
-      options: { num_ctx: req.numCtx, num_predict: req.maxOutput, temperature: req.temperature, top_p: req.topP },
+      options: { num_ctx: req.numCtx, num_predict: req.maxOutput, temperature: req.temperature, top_p: req.topP } as Record<string, number>,
     };
-    const r = await this.call('POST', '/api/chat', body, signal);
-    const out: ChatResult = { content: '', thinking: '', toolCalls: [], promptTokens: 0, outputTokens: 0, tokensPerSecond: 0, doneReason: '' };
+    const s = this.settings(); if (s.hardware.cpuOnly) body.options.num_gpu = 0; else if (s.gpuLayers >= 0) body.options.num_gpu = s.gpuLayers;
+    if (s.topK > 0) body.options.top_k = s.topK;
+    const t0 = Date.now(); const r = await this.call('POST', '/api/chat', body, signal);
+    const out: ChatResult = { content: '', thinking: '', toolCalls: [], promptTokens: 0, outputTokens: 0, tokensPerSecond: 0, doneReason: '', loadMs: 0, firstTokenMs: 0, promptTokensPerSecond: 0 };
     for await (const j of ndjson(r.body!)) {
       if (j.error) throw new OllamaError(j.error);
       const m = j.message ?? {};
+      if (m.content || m.thinking || m.tool_calls?.length) out.firstTokenMs ||= Date.now() - t0;
       if (m.content || m.thinking) { out.content += m.content ?? ''; out.thinking += m.thinking ?? ''; onDelta(m.content ?? '', m.thinking ?? ''); }
       for (const c of m.tool_calls ?? []) { let args = c.function?.arguments ?? {}; if (typeof args === 'string') try { args = JSON.parse(args); } catch { args = {}; } out.toolCalls.push({ id: callId(), name: String(c.function?.name ?? ''), args }); }
-      if (j.done) { out.promptTokens = j.prompt_eval_count ?? 0; out.outputTokens = j.eval_count ?? 0; out.tokensPerSecond = j.eval_duration ? (j.eval_count / j.eval_duration) * 1e9 : 0; out.doneReason = j.done_reason ?? 'stop'; }
+      if (j.done) { out.promptTokens = j.prompt_eval_count ?? 0; out.outputTokens = j.eval_count ?? 0; out.tokensPerSecond = j.eval_duration ? (j.eval_count / j.eval_duration) * 1e9 : 0; out.doneReason = j.done_reason ?? 'stop'; out.loadMs = (j.load_duration ?? 0) / 1e6; out.promptTokensPerSecond = j.prompt_eval_duration ? ((j.prompt_eval_count ?? 0) / j.prompt_eval_duration) * 1e9 : 0; }
     }
     if (!out.doneReason) throw new OllamaError('The model stopped without finishing its answer.');
     if (!out.toolCalls.length && req.tools?.length) { const x = extractTextCalls(out.content, new Set(req.tools.map((t: any) => t.function.name))); out.content = x.content; out.toolCalls = x.calls; }

@@ -5,9 +5,10 @@ import type { MemoryStore } from '../memory/store';
 import type { BrowserService } from './browser';
 import type { ProcessManager } from './processes';
 import type { FileHistory } from './history';
+import type { ProjectIndex } from '../services/projectindex';
 
 export interface Services {
-  db: Database; broker: Broker; memory: MemoryStore; browser: BrowserService; processes: ProcessManager; history: FileHistory;
+  db: Database; broker: Broker; memory: MemoryStore; browser: BrowserService; processes: ProcessManager; history: FileHistory; index: ProjectIndex;
   settings: () => Settings; emit: (e: AppEvent) => void; dataDir: string;
   /** Moves a file or folder to the Windows recycle bin. */
   trash: (path: string) => Promise<void>;
@@ -29,7 +30,7 @@ export interface Tool {
   name: string; description: string; parameters: JsonSchema;
   /** Short text for the interface, such as "Read src/app.ts". */
   title: (args: any) => string;
-  readOnly?: boolean; hidden?: (s: Settings) => boolean;
+  readOnly?: boolean; hidden?: (s: Settings, c?: Conversation) => boolean;
   run: (args: any, ctx: ToolContext) => Promise<ToolResult>;
 }
 export interface JsonSchema { type: string; properties?: Record<string, any>; required?: string[]; items?: any; enum?: string[]; description?: string; [k: string]: unknown }

@@ -1,15 +1,21 @@
 import { randomUUID } from 'node:crypto';
-import type { Conversation, Message, MessageMeta, ToolCall } from '@shared/types';
+import type { Conversation, Message, MessageMeta, ToolCall, ToolRule } from '@shared/types';
 import { type ContextManager } from '../context/manager';
-import { OllamaError, type ChatResult, type OllamaClient } from '../models/ollama';
+import type { ModelBackend } from '../models/backend';
+import { OllamaError, type ChatRequest, type ChatResult } from '../models/ollama';
 import { Cancelled } from '../security/broker';
 import { redact } from '../security/redact';
 import { clip } from '../services/text';
-import type { JsonSchema, Services, SessionState, Tool, ToolContext, ToolResult } from '../tools/types';
+import { confirm, type JsonSchema, type Services, type SessionState, type Tool, type ToolContext, type ToolResult } from '../tools/types';
+
+/** Tools that only look at something and cannot get in each other's way. */
+const PARALLEL = new Set(['list_dir', 'read_file', 'read_document', 'search_files', 'search_project', 'project_overview', 'web_search', 'web_fetch', 'recall']);
 
 export interface AgentDeps {
-  services: Services; client: OllamaClient; context: ContextManager;
-  tools: (c: Conversation) => Tool[]; system: (c: Conversation) => string; state: (id: string) => SessionState;
+  services: Services; client: ModelBackend; context: ContextManager;
+  tools: (c: Conversation) => Tool[]; system: (c: Conversation, canUseTools: boolean) => string; rule: (c: Conversation, tool: string) => ToolRule | undefined;
+  /** Waits here while the user has paused the task. */
+  gate: (id: string, signal: AbortSignal) => Promise<void>; state: (id: string) => SessionState;
   /** Time spent waiting for the user does not count against the time limit. */
   waited: (id: string) => number;
 }
@@ -57,16 +63,17 @@ export class Agent {
     const nudges = { plan: 0, verify: 0, empty: 0, cut: 0, review: 0 }; let wroteProgram = false; const repeats = new Map<string, { n: number; result: string }>(); let failures = 0;
 
     for (let step = 0; ; step++) {
+      await this.d.gate(id, signal);
       const s = settings(); const c = db.conversation(id); const model = c.model ?? s.model;
       if (step >= s.maxSteps) { emit({ type: 'error', conversationId: id, message: `Paused after ${s.maxSteps} steps, the limit in Settings. Press Continue to go on.` }); return 'limit'; }
       if (Date.now() - started - (this.d.waited(id) - waitedBefore) > s.maxMinutes * 60000) { emit({ type: 'error', conversationId: id, message: `Paused after ${s.maxMinutes} minutes, the limit in Settings. Press Continue to go on.` }); return 'limit'; }
 
-      const tools = this.d.tools(c); const schemas = tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } }));
-      const details = await client.show(model); const numCtx = Math.min(s.numCtx, details.contextLength || s.numCtx);
+      const details = await client.show(model); const numCtx = Math.min(s.numCtx, details.contextLength || s.numCtx); const able = details.capabilities.includes('tools');
+      const tools = able ? this.d.tools(c) : []; const schemas = tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } }));
       const budget = { numCtx, budget: Math.floor(numCtx * s.contextBudget) - Math.min(2048, Math.floor(numCtx * 0.1)) };
       const base = { model, numCtx, temperature: s.temperature, topP: s.topP, keepAliveMin: s.keepAliveMin };
       const summarize = async (prompt: string) => (await client.chat({ ...base, messages: [{ role: 'user', content: prompt }], think: false, maxOutput: 1800, temperature: 0.2 }, signal, () => undefined)).content;
-      const prep = (force: boolean) => context.prepare(id, this.d.system(c), JSON.stringify(schemas), budget, model, summarize, (text) => emit({ type: 'activity', conversationId: id, text }), force);
+      const prep = (force: boolean) => context.prepare(id, this.d.system(c, able), JSON.stringify(schemas), budget, model, summarize, (text) => emit({ type: 'activity', conversationId: id, text }), force);
       const built = await prep(false);
       const forget = (ids: string[]) => { const gone = new Set(ids); for (const v of state.seen.values()) if (gone.has(v.callId)) v.range = 'gone'; };
       forget(built.forgotten);
@@ -102,8 +109,7 @@ export class Agent {
         return 'finished';
       }
 
-      for (const call of r.toolCalls) {
-        if (signal.aborted) throw new Cancelled();
+      const runCall = async (call: ToolCall) => {
         const tool = tools.find((t) => t.name === call.name); const t0 = Date.now();
         const fixed = tool ? coerceArgs(tool.parameters, call.args) : { args: call.args, error: undefined };
         const title = tool ? clip(redact(String(tool.title(fixed.args))), 200) : call.name;
@@ -115,26 +121,40 @@ export class Agent {
         let res: ToolResult;
         if (!tool) res = { ok: false, content: `Error: There is no tool "${call.name}". Available: ${tools.map((t) => t.name).join(', ')}` };
         else if (fixed.error) res = { ok: false, content: `Error: ${fixed.error}` };
-        else try { res = await tool.run(fixed.args, ctx); if (signal.aborted) throw new Cancelled(); } catch (e) {
+        else try {
+          // The user's own rule for this tool comes first. The tool still asks its own safety questions afterwards.
+          const no = this.d.rule(c, tool.name) === 'ask' ? await confirm(ctx, { tool: tool.name, title: `Use the tool ${tool.name}`, detail: clip(redact(title), 1500), reasons: ['You chose to be asked before this tool is used.'], risk: 'ask', rule: `tool:${tool.name}` }) : null;
+          res = no ? { ok: false, content: `Error: ${no}` } : await tool.run(fixed.args, ctx); if (signal.aborted) throw new Cancelled();
+        } catch (e) {
           if (signal.aborted || e instanceof Cancelled) { db.log({ conversationId: id, tool: call.name, detail: title, decision: 'stopped', ok: false, ms: Date.now() - t0 }); throw new Cancelled(); }
           res = { ok: false, content: `Error: ${(e as Error).message}` };
         }
-        if (res.ok && call.name === 'write_file' && /\.(m?[jt]sx?|cjs|py|ps1|cs|rs|go|java|cpp|c|php|rb|lua)$/i.test(String(fixed.args.path ?? ''))) wroteProgram = true;
-        const ms = Date.now() - t0; const sig = `${call.name} ${JSON.stringify(call.args)}`; const prev = repeats.get(sig);
-        const plain = res.content.replace(/\d+(\.\d+)?s\b/g, '');
-        const n = prev && prev.result === plain ? prev.n + 1 : 1; repeats.set(sig, { n, result: plain });
-        failures = res.ok ? 0 : failures + 1;
-        if (n >= 3) res.content += `\n[You have made this exact call ${n} times with the same result. Repeating it will not help. Do something different.]`;
-        else if (failures >= 4) res.content += '\n[Several calls in a row have failed. Stop and work out the real cause first, then take a different approach or ask the user.]';
-        this.addTool(c, call, res, ms);
-        emit({ type: 'tool-end', conversationId: id, callId: call.id, ok: res.ok });
-        db.log({ conversationId: id, tool: call.name, detail: title, decision: ctx.decisions.join(', ') || 'allowed by the rules', ok: res.ok, ms });
-        if (n >= 6) { emit({ type: 'error', conversationId: id, message: 'Paused because the assistant was repeating the same step without progress. Give it a hint, or press Continue.' }); this.closeOpenCalls(id); return 'limit'; }
+        return { call, args: fixed.args, title, res, ms: Date.now() - t0, decisions: ctx.decisions };
+      };
+      for (let i = 0; i < r.toolCalls.length;) {
+        if (signal.aborted) throw new Cancelled(); await this.d.gate(id, signal);
+        // Neighbouring calls that only look at something run at the same time. Everything else keeps its order.
+        let n = 1; if (PARALLEL.has(r.toolCalls[i].name)) while (n < 4 && i + n < r.toolCalls.length && PARALLEL.has(r.toolCalls[i + n].name)) n++;
+        const settled = await Promise.allSettled(r.toolCalls.slice(i, i + n).map(runCall)); i += n;
+        const bad = settled.find((x) => x.status === 'rejected'); if (bad) throw bad.reason;
+        for (const x of settled) {
+          const { call, args, title, res, ms, decisions } = (x as PromiseFulfilledResult<Awaited<ReturnType<typeof runCall>>>).value;
+          if (res.ok && call.name === 'write_file' && /\.(m?[jt]sx?|cjs|py|ps1|cs|rs|go|java|cpp|c|php|rb|lua)$/i.test(String(args.path ?? ''))) wroteProgram = true;
+          const sig = `${call.name} ${JSON.stringify(call.args)}`; const prev = repeats.get(sig); const plain = res.content.replace(/\d+(\.\d+)?s\b/g, '');
+          const same = prev && prev.result === plain ? prev.n + 1 : 1; repeats.set(sig, { n: same, result: plain });
+          failures = res.ok ? 0 : failures + 1;
+          if (same >= 3) res.content += `\n[You have made this exact call ${same} times with the same result. Repeating it will not help. Do something different.]`;
+          else if (failures >= 4) res.content += '\n[Several calls in a row have failed. Stop and work out the real cause first, then take a different approach or ask the user.]';
+          this.addTool(c, call, res, ms);
+          emit({ type: 'tool-end', conversationId: id, callId: call.id, ok: res.ok });
+          db.log({ conversationId: id, tool: call.name, detail: title, decision: decisions.join(', ') || 'allowed by the rules', ok: res.ok, ms });
+          if (same >= 6) { emit({ type: 'error', conversationId: id, message: 'Paused because the assistant was repeating the same step without progress. Give it a hint, or press Continue.' }); this.closeOpenCalls(id); return 'limit'; }
+        }
       }
     }
   }
 
-  private async stream(id: string, req: Parameters<OllamaClient['chat']>[0], signal: AbortSignal): Promise<[Message, ChatResult]> {
+  private async stream(id: string, req: ChatRequest, signal: AbortSignal): Promise<[Message, ChatResult]> {
     const { db, emit } = this.d.services; const messageId = randomUUID(); const t0 = Date.now();
     let content = ''; let thinking = ''; let sentC = 0; let sentT = 0; let timer: NodeJS.Timeout | null = null;
     const flush = () => { timer = null; if (content.length > sentC || thinking.length > sentT) emit({ type: 'delta', conversationId: id, messageId, content: content.slice(sentC), thinking: thinking.slice(sentT) }); sentC = content.length; sentT = thinking.length; };

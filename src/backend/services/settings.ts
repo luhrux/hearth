@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { Settings } from '@shared/types';
+import type { Settings, ToolRule } from '@shared/types';
 import type { Database } from '../database/db';
 
 export const DEFAULT_MODEL = 'qwen3.6:35b-a3b-coding';
@@ -11,6 +11,8 @@ export const defaults = (dataDir: string): Settings => ({
   workspaceRoot: path.join(os.homedir(), 'Documents', 'Hearth'), extraFolders: [], instructions: '', memoryEnabled: true, userName: '',
   ollamaUrl: 'http://127.0.0.1:11500', ollamaExe: path.join(dataDir, 'runtime', 'ollama', 'ollama.exe'), modelsDir: path.join(dataDir, 'models'),
   browsersDir: path.join(dataDir, 'runtime', 'browsers'), keepAliveMin: 10,
+  serverUrl: '', topK: 0, hardware: { gpuMemoryGb: 0, ramGb: 0, cpuOnly: false }, integratedGpu: false, gpuLayers: -1, spreadGpus: false,
+  toolRules: {}, shortcuts: {}, startWith: 'new', openAtLogin: false, preloadModel: false,
 });
 
 /** Settings from, in rising priority: defaults, environment.json written by the install scripts, and the database. */
@@ -27,12 +29,18 @@ export class SettingsStore {
   update(patch: Partial<Settings>): Settings {
     const base = defaults(this.dataDir);
     const clean = Object.fromEntries(Object.entries(patch).filter(([k, v]) => k in base && typeof v === typeof (base as any)[k])) as Partial<Settings>;
-    const clamp = (k: 'numCtx' | 'maxSteps' | 'maxMinutes' | 'commandTimeoutSec' | 'temperature' | 'topP' | 'maxOutput' | 'contextBudget' | 'keepAliveMin', lo: number, hi: number) => { if (clean[k] !== undefined) clean[k] = Math.min(hi, Math.max(lo, Number(clean[k]) || lo)); };
-    clamp('numCtx', 8192, 262144); clamp('maxSteps', 1, 500); clamp('maxMinutes', 1, 1440); clamp('commandTimeoutSec', 5, 3600); clamp('temperature', 0, 2); clamp('topP', 0.05, 1); clamp('maxOutput', 512, 32768); clamp('contextBudget', 0.4, 0.95); clamp('keepAliveMin', 0, 240);
+    const clamp = (k: 'numCtx' | 'maxSteps' | 'maxMinutes' | 'commandTimeoutSec' | 'temperature' | 'topP' | 'maxOutput' | 'contextBudget' | 'keepAliveMin' | 'topK' | 'gpuLayers', lo: number, hi: number) => { if (clean[k] !== undefined) clean[k] = Math.min(hi, Math.max(lo, Number.isFinite(clean[k]) ? Number(clean[k]) : lo)); };
+    clamp('numCtx', 8192, 262144); clamp('maxSteps', 1, 500); clamp('maxMinutes', 1, 1440); clamp('commandTimeoutSec', 5, 3600); clamp('temperature', 0, 2); clamp('topP', 0.05, 1); clamp('maxOutput', 512, 32768); clamp('contextBudget', 0.4, 0.95); clamp('keepAliveMin', 0, 240); clamp('topK', 0, 1000); clamp('gpuLayers', -1, 999);
+    if (clean.hardware) { const h = clean.hardware; const gb = (v: unknown, max: number) => Math.min(max, Math.max(0, Number(v) || 0)); clean.hardware = { gpuMemoryGb: gb(h.gpuMemoryGb, 1024), ramGb: gb(h.ramGb, 8192), cpuOnly: h.cpuOnly === true }; }
+    if (clean.toolRules) clean.toolRules = cleanRules(clean.toolRules);
+    if (clean.shortcuts) clean.shortcuts = Object.fromEntries(Object.entries(clean.shortcuts).filter(([k, v]) => /^[\w-]{1,40}$/.test(k) && typeof v === 'string' && v.length < 40).slice(0, 100));
+    if (clean.startWith && !['new', 'last'].includes(clean.startWith)) delete clean.startWith;
+    if (clean.serverUrl) { clean.serverUrl = clean.serverUrl.trim(); if (!isLoopback(clean.serverUrl)) throw new Error('The model server must be on this computer (127.0.0.1 or localhost).'); }
     if (clean.ollamaUrl && !isLoopback(clean.ollamaUrl)) throw new Error('The Ollama address must be on this computer (127.0.0.1 or localhost).');
     this.db.writeSettings(clean);
     this.current = { ...this.current, ...clean };
     return this.current;
   }
 }
+export const cleanRules = (v: unknown): Record<string, ToolRule> => Object.fromEntries(Object.entries(v && typeof v === 'object' ? v : {}).filter(([k, x]) => /^[\w-]{1,80}$/.test(k) && (x === 'ask' || x === 'off')).slice(0, 500));
 export function isLoopback(url: string) { try { return ['127.0.0.1', 'localhost', '[::1]'].includes(new URL(url).hostname); } catch { return false; } }

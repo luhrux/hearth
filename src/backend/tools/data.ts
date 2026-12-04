@@ -2,7 +2,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { redact } from '../security/redact';
+import { realPath } from '../security/paths';
 import { clip } from '../services/text';
+import { split } from '../services/projectindex';
+import { words } from '../memory/store';
 import { access } from './filesystem';
 import { confirm, fail, ok, type Tool } from './types';
 
@@ -14,6 +17,23 @@ export async function readPdf(file: string): Promise<{ pages: string[] }> {
 }
 
 export const dataTools: Tool[] = [
+  {
+    name: 'search_project', description: 'Find the parts of this project that belong to a topic, best first. Describe it in a few words, such as "where are users logged in". Faster than reading files one by one. For an exact text use search_files.', readOnly: true, hidden: (_s, c) => !c?.projectId,
+    parameters: { type: 'object', properties: { query: { type: 'string', description: 'A few words about the topic' } }, required: ['query'] },
+    title: (a) => `Search the project for "${a.query}"`,
+    run: async (a, ctx) => {
+      const p = ctx.services.db.project(ctx.conversation.projectId); if (!p) return fail('This conversation does not belong to a project. Use search_files.');
+      const root = realPath(p.path); const s = await ctx.services.index.update(p.id, root); const hits = ctx.services.index.search(p.id, String(a.query ?? ''), 8);
+      const out = hits.flatMap((h) => {
+        let lines: string[]; try { lines = fs.readFileSync(path.join(root, h.path), 'utf8').split(/\r?\n/).slice(h.from - 1, h.to); } catch { return []; }
+        // The lines that contain the words say more than the first lines of the part.
+        const w = new Set(words(`${a.query} ${split(String(a.query))}`)); const score = (l: string) => words(split(l)).filter((x) => w.has(x)).length; const best = lines.map((l, i) => ({ l, i, s: score(l) })).filter((x) => x.s && x.l.trim()).sort((x, y) => y.s - x.s || x.i - y.i).slice(0, 4).sort((x, y) => x.i - y.i);
+        const shown = path.relative(realPath(ctx.conversation.workspace), path.join(root, h.path)).replace(/\\/g, '/');
+        return [`${shown} lines ${h.from}-${h.to}\n${(best.length ? best : lines.slice(0, 2).map((l, i) => ({ l, i }))).map((x) => `  ${h.from + x.i}: ${clip(x.l.trim(), 160)}`).join('\n')}`];
+      });
+      return ok(`${redact(out.join('\n')) || 'Nothing in the project matches.'}${s.complete ? '' : '\n[The project is very large, so not every file is included yet.]'}`, `${out.length} ${out.length === 1 ? 'place' : 'places'}`);
+    },
+  },
   {
     name: 'read_document', description: 'Read the text of a PDF file, a few pages at a time.', readOnly: true,
     parameters: { type: 'object', properties: { path: { type: 'string', description: 'PDF file' }, from_page: { type: 'integer', description: 'First page, default 1' } }, required: ['path'] },

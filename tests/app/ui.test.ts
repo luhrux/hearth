@@ -7,7 +7,7 @@ import { call, fakeOllama, tmp, type Reply } from '../unit/helpers';
 
 const shots = path.resolve('logs/shots'); const workspace = tmp('hearth-ui-ws-'); const dataDir = tmp('hearth-ui-');
 let app: ElectronApplication; let page: Page; let fake: Awaited<ReturnType<typeof fakeOllama>>; const errors: string[] = [];
-const shot = (n: string) => page.screenshot({ path: path.join(shots, `${n}.png`) });
+const shot = (n: string) => page.screenshot({ animations: 'disabled', path: path.join(shots, `${n}.png`) });
 const replies: Reply[] = [
   { thinking: 'The user wants a small tool. I will plan it first.', ...call('update_plan', { steps: [{ title: 'Create the script', status: 'in_progress' }, { title: 'Run it and check the output', status: 'pending' }] }) },
   call('write_file', { path: 'greet/greet.mjs', content: "const name = process.argv[2] ?? 'world';\nconsole.log(`Hello, ${name}!`);\n" }),
@@ -33,7 +33,7 @@ afterAll(async () => { await app?.close(); await fake?.close(); });
 
 it('walks through the setup wizard', async () => {
   await page.getByText('Welcome to Hearth').waitFor(); await page.getByRole('button', { name: 'Continue' }).waitFor(); await shot('1-wizard');
-  await page.getByRole('button', { name: 'Continue' }).click(); await page.getByRole('radio', { name: /fake:1b/ }).click(); await shot('2-wizard-model');
+  await page.getByRole('button', { name: 'Continue' }).click(); await page.getByRole('radio', { name: /fake/i }).first().click(); await shot('2-wizard-model');
   await page.getByRole('button', { name: 'Continue' }).click(); await shot('3-wizard-folder'); expect(await page.getByLabel('Workspace folder').inputValue()).toBe(workspace);
   await page.getByRole('button', { name: 'Continue' }).click(); await page.getByLabel('Your name').fill('Alex'); await page.getByRole('button', { name: 'Start' }).click();
   await page.getByText('What shall we make, Alex?').waitFor(); await shot('4-welcome');
@@ -57,7 +57,7 @@ it('answers again, undoes a file change and shows the diff', async () => {
 
 it('opens every settings page', async () => {
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  for (const t of ['Models', 'Permissions', 'Memory', 'Tools and MCP', 'Activity log', 'About', 'General']) { await page.locator('.tabs').getByRole('button', { name: t }).click(); await page.locator('.tab-body h2', { hasText: t }).waitFor(); await page.waitForTimeout(500); await shot(`settings-${t.split(' ')[0].toLowerCase()}`); }
+  for (const t of ['Answers', 'Permissions', 'Memory', 'Tools and MCP', 'Keyboard', 'Data', 'Activity log', 'About', 'General']) { await page.locator('.tabs').getByRole('button', { name: t }).click(); await page.locator('.tab-body h2', { hasText: t }).waitFor(); await page.waitForTimeout(500); await shot(`settings-${t.split(' ')[0].toLowerCase()}`); }
   await page.locator('.tabs').getByRole('button', { name: 'Memory' }).click(); await page.getByRole('button', { name: 'Add a memory' }).click(); await page.getByRole('textbox', { name: 'Memory' }).fill('Prefers short answers'); await page.getByRole('button', { name: 'Save' }).click(); await page.getByText('Prefers short answers').waitFor();
   await page.getByRole('button', { name: 'Close settings' }).click(); expect(await page.locator('.modal').count()).toBe(0);
 });
@@ -65,8 +65,8 @@ it('opens every settings page', async () => {
 it('searches, renames, stars and deletes conversations', async () => {
   const item = page.locator('.list .item', { hasText: 'Make a greeting tool' }); await item.hover(); await item.getByRole('button', { name: 'Add to favorites' }).click(); await page.getByText('Favorites').waitFor();
   await page.getByLabel('Search conversations').fill('zzz'); await page.getByText('Nothing found for').waitFor(); await page.getByLabel('Search conversations').fill('greeting'); await item.waitFor(); await page.getByLabel('Search conversations').fill('');
-  await item.hover(); await item.getByRole('button', { name: 'Rename' }).click(); await page.getByLabel('Conversation name').fill('Greeter'); await page.keyboard.press('Enter'); const renamed = page.locator('.list .item', { hasText: 'Greeter' });
-  await renamed.hover(); await renamed.getByRole('button', { name: 'Delete' }).click(); await page.locator('.dialog').getByRole('button', { name: 'Delete' }).click(); await page.getByText('What shall we make, Alex?').waitFor(); expect(await renamed.count()).toBe(0);
+  await item.hover(); await item.getByRole('button', { name: 'More' }).click(); await page.locator('.menu').getByRole('button', { name: 'Rename' }).click(); await page.getByLabel('Conversation name').fill('Greeter'); await page.keyboard.press('Enter'); const renamed = page.locator('.list .item', { hasText: 'Greeter' });
+  await renamed.hover(); await renamed.getByRole('button', { name: 'More' }).click(); await page.locator('.menu').getByRole('button', { name: 'Delete' }).click(); await page.locator('.dialog').getByRole('button', { name: 'Delete' }).click(); await page.getByText('What shall we make, Alex?').waitFor(); expect(await renamed.count()).toBe(0);
 });
 
 it('stays usable in a small window and reports no errors', async () => {
