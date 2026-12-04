@@ -28,10 +28,11 @@ it.runIf(process.env.CI && exe && file)('updates itself and starts again', async
     globalThis.fetch = (async (u: string, init?: RequestInit) => (String(u).startsWith('https://api.github.com/') ? Response.json([{ tag_name: `v${x.V}`, body: 'A **test**', assets: [{ name: x.name, size: x.size, digest: `sha256:${x.sum}`, browser_download_url: x.url }] }]) : u === x.url ? new Response(Readable.toWeb(disk.createReadStream(x.file)) as ReadableStream) : real(u, init))) as typeof fetch;
   }, { V, name, url, file, size: fs.statSync(file).size, sum: sum(file) });
   await page.getByText('What shall we make, Robin?').waitFor(); expect(installed()).toBe(false); await page.getByRole('button', { name: 'Settings', exact: true }).click(); await page.locator('.tabs').getByRole('button', { name: 'About', exact: true }).click();
-  const updates = page.locator('.updates'); await updates.getByRole('button', { name: 'Check for updates' }).click(); await updates.getByRole('button', { name: /^Download/ }).click(); const closed = app.waitForEvent('close', { timeout: 60000 }); closed.catch(() => undefined); await updates.getByRole('button', { name: 'Install and restart' }).click();
+  const updates = page.locator('.updates'); await updates.getByRole('button', { name: 'Check for updates' }).click(); await updates.getByRole('button', { name: /^Download/ }).click(); await updates.getByRole('button', { name: 'Install and restart' }).click();
   const watch = setInterval(() => void page.locator('body').innerText({ timeout: 900 }).then((t) => { shown = t.slice(0, 3000); }, () => undefined), 1000);
   try {
-    await closed; await until('the new version is installed', installed); await until('it runs', running); await new Promise((r) => setTimeout(r, 5000)); expect(running()).toBe(true); expect(fs.existsSync(path.join(dataDir, 'hearth.db'))).toBe(true);
+    // Not the event of Playwright, which also waits for whatever the old version has started.
+    await until('the old version is closed', () => old.exitCode !== null, 60); await until('the new version is installed', installed); await until('it runs', running); await new Promise((r) => setTimeout(r, 5000)); expect(running()).toBe(true); expect(fs.existsSync(path.join(dataDir, 'hearth.db'))).toBe(true);
   } catch (err) {
     throw new Error(`${(err as Error).message}\nOld process ${old.pid}, exit code ${old.exitCode}\nInstalled: ${windows ? version() : installed()}\nFiles: ${fs.readdirSync(path.dirname(exe)).join(', ').slice(0, 600)}\nProcesses:\n${processes().join('\n')}\nWindow:\n${shown}\nOutput:\n${output.slice(-3000)}`);
   } finally { clearInterval(watch); }

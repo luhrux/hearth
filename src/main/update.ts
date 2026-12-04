@@ -15,8 +15,8 @@ export function updateWay(): UpdateWay {
 
 const start = (exe: string, args: string[], options: SpawnOptions) => new Promise<void>((ok, no) => { const c = spawn(exe, args, { detached: true, stdio: 'ignore', ...options }); c.once('error', no); c.once('spawn', () => { c.unref(); ok(); }); });
 
-/** Starts $3 once the process $1 is gone and, when it is given, the folder $2 too. After 20 seconds it starts in any case. */
-const AFTERWARDS = 'i=0; while [ $i -lt 100 ] && { kill -0 "$1" 2>/dev/null || { [ -n "$2" ] && [ -e "$2" ]; }; }; do sleep 0.2; i=$((i+1)); done; exec "$3"';
+/** Starts $2 once the process $1 is gone, so both versions never use the same data. After 20 seconds it starts in any case. */
+const AFTERWARDS = 'i=0; while [ $i -lt 100 ] && kill -0 "$1" 2>/dev/null; do sleep 0.2; i=$((i+1)); done; exec "$2"';
 
 /** Puts the new version in place and starts it. The caller closes this one right afterwards. */
 export async function install(way: UpdateWay, file: string) {
@@ -27,6 +27,5 @@ export async function install(way: UpdateWay, file: string) {
   if (way !== 'appimage') throw new Error('This copy of Hearth cannot replace itself.');
   const old = process.env.APPIMAGE!; const next = `${old}.new`;
   try { fs.copyFileSync(file, next); fs.chmodSync(next, fs.statSync(old).mode | 0o100); fs.renameSync(next, old); } catch (e) { fs.rmSync(next, { force: true }); throw new Error(`Hearth cannot replace ${old}: ${(e as Error).message}`); }
-  // Without FUSE an AppImage unpacks itself to a folder that is named after its path, so both versions would share it. The old one removes it when it ends.
-  const dir = process.env.APPDIR ?? ''; await start('/bin/sh', ['-c', AFTERWARDS, 'sh', String(process.pid), path.basename(dir).startsWith('appimage_extracted_') ? dir : '', old], { env: safeEnv(), cwd: os.homedir() });
+  await start('/bin/sh', ['-c', AFTERWARDS, 'sh', String(process.pid), old], { env: safeEnv(), cwd: os.homedir() });
 }
