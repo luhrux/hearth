@@ -16,7 +16,8 @@ beforeAll(async () => {
   const e = new Engine({ dataDir, emit: () => undefined, trash: async () => undefined }); e.settings.update({ ollamaUrl: fake.url, model: 'fake:1b', workspaceRoot: workspace, setupDone: true, userName: 'Robin' }); await e.api.saveProject({ name: 'Shop', path: project, instructions: 'Prices are in euros.' }); await e.shutdown();
   if (fs.existsSync('logs/benchmarks.jsonl')) { const { Database } = await import('../../src/backend/database/db'); const d = new Database(path.join(dataDir, 'hearth.db')); for (const l of fs.readFileSync('logs/benchmarks.jsonl', 'utf8').trim().split('\n')) d.saveBenchmark(JSON.parse(l)); d.close(); }
   const env = Object.fromEntries(Object.entries({ ...process.env, HEARTH_DATA_DIR: dataDir }).filter(([k, v]) => v !== undefined && k !== 'ELECTRON_RUN_AS_NODE')) as Record<string, string>;
-  app = await _electron.launch(process.env.HEARTH_EXE ? { executablePath: process.env.HEARTH_EXE, env } : { args: ['.'], env }); page = await app.firstWindow(); page.setDefaultTimeout(15000); page.on('pageerror', (x) => errors.push(x.message)); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  // The layout depends on the width, and the screens of test servers are small.
+  app = await _electron.launch(process.env.HEARTH_EXE ? { executablePath: process.env.HEARTH_EXE, env } : { args: ['.'], env }); page = await app.firstWindow(); await page.setViewportSize({ width: 1440, height: 900 }); page.setDefaultTimeout(15000); page.on('pageerror', (x) => errors.push(x.message)); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   await page.getByText('What shall we make, Robin?').waitFor(); await page.emulateMedia({ colorScheme: 'dark' });
 });
 afterAll(async () => { await app?.close(); await fake?.close(); });
