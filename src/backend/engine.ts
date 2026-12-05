@@ -19,7 +19,7 @@ import { hardwareKey, recommend } from './models/recommend';
 import { OllamaRuntime } from './models/runtime';
 import { fold, ollamaIn } from './platform/os';
 import { Broker, Cancelled } from './security/broker';
-import { isSystemPath, realPath } from './security/paths';
+import { isInside, isSystemPath, realPath } from './security/paths';
 import { AppearanceStore } from './services/appearance';
 import { HardwareService } from './services/hardware';
 import { ProjectIndex } from './services/projectindex';
@@ -42,7 +42,7 @@ import { webTools } from './tools/web';
 export const BUILT_IN: Tool[] = [...filesystemTools, ...shellTools, ...webTools, ...browserTools, ...dataTools, ...documentTools, ...metaTools];
 const IMAGES = /\.(png|jpe?g|webp|gif|bmp)$/i;
 
-export interface EngineOptions { dataDir: string; trash: (p: string) => Promise<void>; emit: (e: AppEvent) => void; host?: Host; app?: { version: string; way: UpdateWay } }
+export interface EngineOptions { dataDir: string; trash: (p: string) => Promise<void>; emit: (e: AppEvent) => void; host?: Host; app?: { version: string; way: UpdateWay; /** The folder the installer looks after. */ programDir?: string } }
 
 /** The whole assistant without any window. The app and the tests both use it through `api`. */
 export class Engine {
@@ -156,8 +156,10 @@ export class Engine {
   private checkFolder(dir: string) {
     const p = realPath(dir); if (!path.isAbsolute(dir) || !fs.existsSync(p) || !fs.statSync(p).isDirectory()) throw new Error('Choose an existing folder.');
     const home = fold(realPath(os.homedir())); if (isSystemPath(p) || fold(p) === home || fold(p) === path.dirname(home)) throw new Error('This folder is too broad or belongs to the system. Choose a more specific folder.');
-    return p;
+    this.notInProgram(p); return p;
   }
+  private inProgram(dir: string) { const own = this.o.app?.programDir; return !!own && isInside(realPath(dir), realPath(own)); }
+  private notInProgram(dir: string) { if (this.inProgram(dir)) throw new Error('This folder belongs to the program itself, which is replaced by updates. Choose a folder outside of it.'); }
   /** Tells the model where in the project to look first. Only places are sent, so it costs almost nothing. */
   private async projectHints(c: Conversation, text: string) {
     const p = this.db.project(c.projectId); if (!p || text.trim().length < 12) return '';
@@ -181,9 +183,12 @@ export class Engine {
     getSettings: async () => this.settings.get(),
     /** Names of settings that were damaged and went back to their standard value at this start. */
     repairedSettings: async () => this.settings.repaired,
+    /** What the user keeps inside the program folder, from versions that allowed it. */
+    inProgramFolder: async (): Promise<string[]> => { const s = this.settings.get(); return [...new Set([s.modelsDir, s.workspaceRoot, ...s.extraFolders, ...this.db.projects().map((p) => p.path)])].filter((d) => d && this.inProgram(d)); },
     updateSettings: async (patch: Partial<Settings>) => {
+      if (patch.modelsDir) this.notInProgram(patch.modelsDir);
       if (patch.extraFolders) patch.extraFolders = patch.extraFolders.map((f) => this.checkFolder(f));
-      if (patch.workspaceRoot) { fs.mkdirSync(patch.workspaceRoot, { recursive: true }); patch.workspaceRoot = this.checkFolder(patch.workspaceRoot); }
+      if (patch.workspaceRoot) { this.notInProgram(patch.workspaceRoot); fs.mkdirSync(patch.workspaceRoot, { recursive: true }); patch.workspaceRoot = this.checkFolder(patch.workspaceRoot); }
       const before = this.settings.get(); const s = this.settings.update(patch);
       if (before.modelsDir !== s.modelsDir || before.ollamaExe !== s.ollamaExe || before.ollamaUrl !== s.ollamaUrl || before.integratedGpu !== s.integratedGpu || before.spreadGpus !== s.spreadGpus) void this.runtime.restart();
       return s;

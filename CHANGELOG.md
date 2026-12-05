@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.1
+
+- **Updating and uninstalling no longer delete your own files in the program folder.** Until now the Windows installer emptied the whole folder. From this version on it only removes what Hearth has installed. The update to 0.4.1 itself still uses the old way, so move your own files out of the program folder first.
+- Models, workspaces and projects can no longer be put into the program folder, and Hearth tells you when some are already there.
+- A new version of the AppImage waits until the old one is closed.
+
 ## 0.4.0
 
 - **Updates from inside the app.** Hearth tells you about a new version and installs it under Settings, About. This can be switched off.

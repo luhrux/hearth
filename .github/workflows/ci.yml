@@ -33,7 +33,13 @@ jobs:
           Start-Process $setup.FullName -ArgumentList '/S' -Wait
           $env:HEARTH_EXE = (Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter Hearth.exe | Select-Object -First 1).FullName
           $env:HEARTH_UPDATE = (Resolve-Path release/next/Hearth-Setup-99.0.0.exe).Path
-          npm run test:update; exit $LASTEXITCODE
+          $dir = Split-Path $env:HEARTH_EXE; New-Item -ItemType Directory "$dir/models/blobs" | Out-Null; Set-Content "$dir/models/blobs/mine" 'a model'
+          npm run test:update; if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if (-not (Test-Path "$dir/models/blobs/mine")) { throw 'The update deleted a file of the user.' }
+          # The uninstaller goes on in the background, from a copy of itself.
+          Start-Process "$dir/Uninstall Hearth.exe" -ArgumentList '/S' -Wait
+          for ($i = 0; $i -lt 60 -and (Test-Path "$dir/Uninstall Hearth.exe"); $i++) { Start-Sleep 1 }; Start-Sleep 3
+          $left = (Get-ChildItem $dir -Name) -join ', '; if ($left -ne 'models' -or -not (Test-Path "$dir/models/blobs/mine")) { throw "After uninstalling this is left: $left" }
       - uses: actions/upload-artifact@v4
         if: always()
         with:

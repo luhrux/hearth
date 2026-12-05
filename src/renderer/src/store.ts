@@ -92,6 +92,7 @@ export async function boot() {
   window.hearth.onEvent(onEvent);
   const [settings, runtime, update] = await Promise.all([api.getSettings(), api.runtimeStatus(), api.updateStatus(), bootLook()]);
   set({ settings, runtime, update }); await Promise.all([refreshList(), refreshModels()]);
+  void api.inProgramFolder().then((l) => { if (l.length) toast(`Better not keep your own files in the program folder: ${l.join(', ')}. Move them to another folder and choose that one in Hearth.`, 'error'); }).catch(() => undefined);
   void api.repairedSettings().then((l) => { if (l.length) toast(`Some settings were damaged by another program and are back to standard: ${l.join(', ')}. Your conversations are unchanged.`, 'error'); }).catch(() => undefined);
   if (settings.startWith === 'last' && get().conversations[0]) await open(get().conversations[0].id); set({ ready: true });
 }
