@@ -1,7 +1,10 @@
-import { Archive, ArchiveRestore, ArrowLeft, Boxes, CircleArrowUp, FileDown, Folder, FolderPlus, GitBranch, MoreHorizontal, Palette, PanelLeftClose, Pencil, Plus, Search, Settings2, Star, Trash2 } from 'lucide-react';
+import { Archive, ArchiveRestore, ArrowLeft, Boxes, CircleArrowUp, FileDown, Folder, FolderPlus, GitBranch, Heart, MoreHorizontal, Palette, PanelLeftClose, Pencil, Plus, Search, Settings2, Star, Trash2 } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { Conversation } from '@shared/types';
-import { ago, api } from './api';
+import { ago, api, native } from './api';
+
+/** The Ko-fi page of the maker of Hearth. */
+export const SUPPORT = 'https://ko-fi.com/luhrux';
 import { Logo } from './App';
 import { archive, saveConversation, toggleSide } from './commands';
 import { useLayout, useLook } from './look';
@@ -61,6 +64,7 @@ export function Sidebar() {
         <div className="nested">{conversations.filter((c) => c.projectId === p.id && !c.favorite).slice(0, search ? 50 : 6).map((c) => <Item key={c.id} c={c} />)}</div></div>)}</section>,
     conversations: loose.length > 0 && <section key="conversations">{byTime(loose).map(([t, l]) => <div key={t}><div className="group">{t}</div>{l.map((c) => <Item key={c.id} c={c} />)}</div>)}</section>,
   };
+  const support = useStore((s) => s.settings?.supportButton ?? true);
   return (
     <aside className="sidebar">
       <div className="brand"><Logo /><span className="grow">Hearth</span><button className="ghost" aria-label="Hide sidebar" title="Hide sidebar" onClick={() => toggleSide('sidebar')}><PanelLeftClose size={16} /></button></div>
@@ -77,6 +81,7 @@ export function Sidebar() {
       </nav>
       <div className="side-foot">
         {update && ['available', 'downloading', 'ready'].includes(update.state) && <button className="item update" onClick={() => useStore.setState({ settingsTab: 'about' })}><CircleArrowUp size={15} />{update.state === 'ready' ? `Install Hearth ${update.version}` : `Update to ${update.version}`}</button>}
+        {support && <button className="item support" title={SUPPORT} onClick={() => void native.openLink(SUPPORT)}><Heart size={15} />Help me buy a fursuit</button>}
         <button className={`item ${view === 'models' ? 'active' : ''}`} onClick={() => showModels()}><Boxes size={15} />Models</button><button className="item" onClick={() => useLook.setState((s) => ({ studio: !s.studio }))}><Palette size={15} />Appearance</button>
         <button className="item" onClick={() => showArchive(!inArchive)}><Archive size={15} />{inArchive ? 'Close the archive' : 'Archive'}</button><button className="item" onClick={() => useStore.setState({ settingsTab: 'general' })}><Settings2 size={15} />Settings</button></div>
       {add && <NewProject onClose={() => setAdd(false)} />}

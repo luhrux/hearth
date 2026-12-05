@@ -2,7 +2,8 @@
 
 ## 0.5.2
 
-- Each suggestion on the start page, such as "Help me buy a fursuit" and "Make a picture", can be switched off under Settings, General.
+- **"Help me buy a fursuit" is now a button in the sidebar** that opens the Ko-fi page of the maker of Hearth, for anyone who wants to support it. Until now it was a suggestion that helped with buying a fursuit, which was a misunderstanding. The button can be switched off under Settings, General.
+- Each suggestion on the start page can be switched off there too.
 
 ## 0.5.1
 
