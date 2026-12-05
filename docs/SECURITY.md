@@ -41,6 +41,7 @@ A command that cannot be checked is not run.
 
 Read this before you let it work on important files.
 
+- **Full autonomy asks nothing.** In this mode the assistant may delete files, install software, run downloaded programs and send data without asking you. Only what is never allowed stays forbidden. Use it only for work you would let it do unwatched.
 - **Hearth is not a sandbox.** Programs and scripts the assistant writes run with your own rights. A command such as `node script.js` is allowed, and Hearth does not check what the script does. Use "Ask before changes" for sensitive folders, and keep backups.
 - **Undo covers the file tools only.** Files changed by a command or a program cannot be restored by Hearth.
 - **Hidden instructions can still mislead a model.** Text from websites and files is marked as untrusted, but no model ignores such text every time. The command and file checks apply regardless.

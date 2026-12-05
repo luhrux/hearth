@@ -61,6 +61,13 @@ it('opens the Ko-fi page from the support button, which can be switched off', as
   await page.keyboard.press('Control+,'); await page.getByText('Show "Help me buy a fursuit"').click(); await page.keyboard.press('Escape'); await button.waitFor();
 });
 
+it('asks once before full autonomy is switched on', async () => {
+  const menu = () => page.getByRole('button', { name: 'What the assistant may do' }); await menu().click(); await page.getByRole('button', { name: /^Full autonomy/ }).click();
+  const sure = page.getByRole('dialog', { name: 'Switch on full autonomy?' }); await sure.waitFor(); await page.waitForTimeout(300); await shot('d11-full-autonomy'); await sure.getByRole('button', { name: 'Cancel' }).click(); await expect.poll(() => menu().innerText()).toContain('Work freely');
+  await menu().click(); await page.getByRole('button', { name: /^Full autonomy/ }).click(); await sure.getByRole('button', { name: 'Switch it on' }).click(); await expect.poll(() => menu().innerText()).toContain('Full autonomy');
+  await menu().click(); await page.getByRole('button', { name: /^Work freely/ }).click(); await expect.poll(() => menu().innerText()).toContain('Work freely'); expect(await sure.count()).toBe(0);
+});
+
 it('can hide suggestions of the start page', async () => {
   await page.keyboard.press('Control+,'); const box = page.getByRole('region', { name: 'Suggestions on the start page' }); await box.scrollIntoViewIfNeeded(); await shot('d8-suggestions');
   for (const n of ['Research', 'Make a picture']) await box.locator('label', { hasText: n }).locator('input').uncheck(); await page.keyboard.press('Escape');

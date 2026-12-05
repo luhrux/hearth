@@ -1,12 +1,14 @@
-import { ChevronDown, Cpu, Eye, Hand, ShieldCheck } from 'lucide-react';
+import { ChevronDown, Cpu, Eye, Hand, Rocket, ShieldCheck } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { PermissionMode } from '@shared/types';
 import { api, bytes } from './api';
+import { Dialog } from './ui';
 import { attempt, modelLabel, reportOf, saveSettings, showModels, toast, useStore } from './store';
 
 export const MODES: { id: PermissionMode; name: string; hint: string; icon: typeof Hand }[] = [
   { id: 'auto', name: 'Work freely', hint: 'Edits files in the workspace and runs known developer tools. Asks before anything risky.', icon: ShieldCheck },
+  { id: 'full', name: 'Full autonomy', hint: 'Does everything by itself: no questions, no step or time limit. Only what is never allowed stays forbidden.', icon: Rocket },
   { id: 'ask', name: 'Ask before changes', hint: 'Looks around freely, but asks before every change and command.', icon: Hand },
   { id: 'readonly', name: 'Read only', hint: 'Reads and explains. Changes nothing.', icon: Eye },
 ];
@@ -42,8 +44,10 @@ export function ModelMenu({ down }: { down?: boolean }) {
     <hr /><button onClick={() => { close(); showModels(); }}><span>All models and recommendations</span></button></>}</Menu>;
 }
 export function ModeMenu() {
-  const { current: c, settings } = useStore(); const mode = MODES.find((m) => m.id === (c?.mode ?? settings?.mode)) ?? MODES[0];
-  return <Menu title="What the assistant may do" button={<><mode.icon size={15} />{mode.name}<ChevronDown size={12} /></>}>{(close) => MODES.map((m) => (
-    <button key={m.id} className={m.id === mode.id ? 'on' : ''} onClick={() => { close(); if (c) void attempt(() => api.updateConversation(c.id, { mode: m.id })); else void saveSettings({ mode: m.id }); }}><m.icon size={15} /><span><b style={{ fontWeight: 550 }}>{m.name}</b><br /><span className="small dim">{m.hint}</span></span></button>
-  ))}</Menu>;
+  const { current: c, settings } = useStore(); const mode = MODES.find((m) => m.id === (c?.mode ?? settings?.mode)) ?? MODES[0]; const [sure, setSure] = useState(false);
+  const choose = (id: PermissionMode) => { if (c) void attempt(() => api.updateConversation(c.id, { mode: id })); else void saveSettings({ mode: id }); };
+  return <><Menu title="What the assistant may do" button={<><mode.icon size={15} />{mode.name}<ChevronDown size={12} /></>}>{(close) => MODES.map((m) => (
+    <button key={m.id} className={m.id === mode.id ? 'on' : ''} onClick={() => { close(); if (m.id === 'full' && mode.id !== 'full') setSure(true); else choose(m.id); }}><m.icon size={15} /><span><b style={{ fontWeight: 550 }}>{m.name}</b><br /><span className="small dim">{m.hint}</span></span></button>
+  ))}</Menu>
+    {sure && <Dialog title="Switch on full autonomy?" onClose={() => setSure(false)}><p className="dim">The assistant then does everything by itself, without asking you first. It can delete files, install software, run downloaded programs and send data to the internet, and it does not stop after a number of steps or minutes. You can still stop it at any time, and the activity log shows everything it did.</p><p className="small dim">Still never done: changing the files of the system or of Hearth itself, formatting drives, switching off protection, and typing passwords into websites.</p><div className="row" style={{ justifyContent: 'flex-end' }}><button className="btn" onClick={() => setSure(false)}>Cancel</button><button className="btn danger" onClick={() => { setSure(false); choose('full'); }}>Switch it on</button></div></Dialog>}</>;
 }

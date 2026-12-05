@@ -19,7 +19,7 @@ export const metaTools: Tool[] = [
     },
   },
   {
-    name: 'ask_user', description: 'Ask the user up to 4 short questions when the answer changes what you build and you cannot sensibly decide yourself. Give options, best first.', readOnly: true,
+    name: 'ask_user', hidden: (_s, c) => c?.mode === 'full', description: 'Ask the user up to 4 short questions when the answer changes what you build and you cannot sensibly decide yourself. Give options, best first.', readOnly: true,
     parameters: { type: 'object', required: ['questions'], properties: { questions: { type: 'array', items: { type: 'object', required: ['question'], properties: { question: { type: 'string' }, options: { type: 'array', items: { type: 'string' } } } } } } },
     title: () => 'Ask you a question',
     run: async (a, ctx) => {

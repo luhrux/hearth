@@ -69,6 +69,16 @@ describe('agent loop', () => {
     expect(s.last().content).toBe('end'); expect(s.engine.db.conversation(s.id).status).toBe('idle');
   });
 
+  it('does everything by itself with full autonomy, but never what is forbidden', async () => {
+    const outside = tmp('hearth-outside-'); const kept = path.join(outside, 'old.txt'); fs.writeFileSync(kept, 'old');
+    await start([call('write_file', { path: path.join(outside, 'new.txt'), content: 'made outside' }), call('manage_path', { action: 'delete', path: kept }), call('run_command', { command: sh('Format-Volume -DriveLetter Z', 'mkfs.ext4 /dev/sdz') }), call('list_dir', {}), call('list_dir', { depth: 2 }), { content: 'All done.' }], { maxSteps: 2, maxMinutes: 1 });
+    await s.engine.api.updateConversation(s.id, { mode: 'full' }); const asked = s.answer(false); await s.say('Do it all');
+    expect(asked).toEqual([]); expect(s.last().content).toBe('All done.'); expect(s.engine.db.conversation(s.id).status).toBe('idle');
+    expect(fs.readFileSync(path.join(outside, 'new.txt'), 'utf8')).toBe('made outside'); expect(fs.existsSync(kept)).toBe(false); const r = s.results(); expect(r[2].content).toMatch(/Not allowed|never/); expect(r[2].meta.ok).toBe(false);
+    const first = s.fake.requests[0]; expect(first.tools.map((t: any) => t.function.name)).not.toContain('ask_user'); expect(first.messages[0].content).toContain('Full autonomy');
+    const log = s.engine.db.logs().filter((l) => l.conversationId === s.id); expect(log.filter((l) => l.decision.includes('allowed by full autonomy')).length).toBeGreaterThanOrEqual(2); expect(log.some((l) => l.decision.includes('blocked'))).toBe(true);
+  });
+
   it('stops a running command at once and leaves a valid history', async () => {
     await start([call('run_command', { command: sh('Start-Sleep 60', 'sleep 60') }), { content: 'continued' }]);
     await s.engine.api.sendMessage(s.id, 'go');

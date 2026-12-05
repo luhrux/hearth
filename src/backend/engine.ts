@@ -252,7 +252,7 @@ export class Engine {
       const patch: Partial<Conversation> = {};
       if (typeof p.title === 'string' && p.title.trim()) patch.title = p.title.trim().slice(0, 120);
       if (typeof p.favorite === 'boolean') patch.favorite = p.favorite;
-      if (p.mode && ['ask', 'auto', 'readonly'].includes(p.mode)) { patch.mode = p.mode; this.services.broker.clearRules(id); }
+      if (p.mode && ['ask', 'auto', 'full', 'readonly'].includes(p.mode)) { patch.mode = p.mode; this.services.broker.clearRules(id); }
       if (typeof p.archived === 'boolean') { if (p.archived) this.notRunning(id); patch.archived = p.archived; }
       if (p.model !== undefined) patch.model = p.model;
       if (p.projectId !== undefined) { this.notRunning(id); patch.projectId = p.projectId; patch.workspace = this.defaultWorkspace(p.projectId); }
@@ -332,7 +332,7 @@ export class Engine {
     listProjects: async () => this.db.projects(),
     saveProject: async (p: Partial<Project> & { name: string; path: string }) => {
       if (!p.name.trim()) throw new Error('Give the project a name.'); const old = p.id ? this.db.project(p.id) : null; const dir = this.checkFolder(p.path); const x = p.settings;
-      const settings = x && { mode: x.mode && ['ask', 'auto', 'readonly'].includes(x.mode) ? x.mode : null, model: typeof x.model === 'string' && x.model ? x.model : null, toolRules: cleanRules(x.toolRules) };
+      const settings = x && { mode: x.mode && ['ask', 'auto', 'full', 'readonly'].includes(x.mode) ? x.mode : null, model: typeof x.model === 'string' && x.model ? x.model : null, toolRules: cleanRules(x.toolRules) };
       if (old && old.path !== dir) this.services.index.remove(old.id); return this.db.saveProject({ ...p, name: p.name.trim(), path: dir, settings });
     },
     projectPage: async (id: string): Promise<ProjectPage> => {

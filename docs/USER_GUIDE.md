@@ -32,6 +32,7 @@ Choose this below the message box:
 | Mode | Meaning |
 | --- | --- |
 | Work freely | Edits files in the workspace and runs known developer tools. Asks before anything risky. |
+| Full autonomy | Does everything by itself, without questions and without a limit for steps or time. What is never allowed stays forbidden. Hearth asks once before you switch it on. |
 | Ask before changes | Asks before every change and command |
 | Read only | Reads and explains. Changes nothing. |
 

@@ -68,8 +68,9 @@ export class Agent {
     for (let step = 0; ; step++) {
       await this.d.gate(id, signal);
       const s = settings(); const c = db.conversation(id); const model = c.model ?? s.model;
-      if (step >= s.maxSteps) { emit({ type: 'error', conversationId: id, message: `Paused after ${s.maxSteps} steps, the limit in Settings. Press Continue to go on.` }); return 'limit'; }
-      if (Date.now() - started - (this.d.waited(id) - waitedBefore) > s.maxMinutes * 60000) { emit({ type: 'error', conversationId: id, message: `Paused after ${s.maxMinutes} minutes, the limit in Settings. Press Continue to go on.` }); return 'limit'; }
+      const free = c.mode === 'full';
+      if (!free && step >= s.maxSteps) { emit({ type: 'error', conversationId: id, message: `Paused after ${s.maxSteps} steps, the limit in Settings. Press Continue to go on.` }); return 'limit'; }
+      if (!free && Date.now() - started - (this.d.waited(id) - waitedBefore) > s.maxMinutes * 60000) { emit({ type: 'error', conversationId: id, message: `Paused after ${s.maxMinutes} minutes, the limit in Settings. Press Continue to go on.` }); return 'limit'; }
 
       const details = await client.show(model); const numCtx = Math.min(s.numCtx, details.contextLength || s.numCtx); const able = details.capabilities.includes('tools'); const sees = details.capabilities.includes('vision');
       const tools = able ? this.d.tools(c).filter((t) => t.needs !== 'vision' || sees) : []; const schemas = tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } }));

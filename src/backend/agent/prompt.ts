@@ -51,7 +51,7 @@ Reply in the user's language. Be direct and brief, and use Markdown. Simple ques
 # This conversation
 Started: ${date}
 Workspace: ${c.workspace}${s.extraFolders.length ? `\nAlso available: ${s.extraFolders.join(', ')}` : ''}
-Internet: ${s.internet ? 'available' : 'switched off by the user'}${c.mode === 'readonly' ? '\nRead-only mode: look and explain, but do not change anything.' : ''}${s.userName ? `\nThe user is called ${s.userName}.` : ''}${project ? `\nProject: ${project.name}${project.instructions ? `\nProject instructions from the user:\n${project.instructions}` : ''}` : ''}${s.instructions ? `\n\n# Instructions from the user\n${s.instructions}` : ''}`;
+Internet: ${s.internet ? 'available' : 'switched off by the user'}${c.mode === 'readonly' ? '\nRead-only mode: look and explain, but do not change anything.' : ''}${c.mode === 'full' ? '\nFull autonomy: the user wants you to finish the whole task by yourself, without questions and without stopping early. Choose sensible defaults where something is unclear, keep going until it is done and verified, and report your choices at the end. Still never destroy data the user did not ask you to change.' : ''}${s.userName ? `\nThe user is called ${s.userName}.` : ''}${project ? `\nProject: ${project.name}${project.instructions ? `\nProject instructions from the user:\n${project.instructions}` : ''}` : ''}${s.instructions ? `\n\n# Instructions from the user\n${s.instructions}` : ''}`;
 }
 
 export const memoryBlock = (list: Memory[]) => (list.length ? `<memories>\nNotes from earlier conversations. They may be out of date.\n${list.map((m) => `- [${m.category}] ${m.content}`).join('\n')}\n</memories>` : '');

@@ -45,7 +45,7 @@ export class SettingsStore {
     if (clean.shortcuts) clean.shortcuts = Object.fromEntries(Object.entries(clean.shortcuts).filter(([k, v]) => /^[\w-]{1,40}$/.test(k) && typeof v === 'string' && v.length < 40).slice(0, 100));
     if (clean.hiddenIdeas) clean.hiddenIdeas = Array.isArray(clean.hiddenIdeas) ? [...new Set(clean.hiddenIdeas.filter((x) => typeof x === 'string' && x.length < 60))].slice(0, 50) : [];
     if (clean.startWith && !['new', 'last'].includes(clean.startWith)) delete clean.startWith;
-    if (clean.mode && !['ask', 'auto', 'readonly'].includes(clean.mode)) delete clean.mode;
+    if (clean.mode && !['ask', 'auto', 'full', 'readonly'].includes(clean.mode)) delete clean.mode;
     if (clean.extraFolders && !(Array.isArray(clean.extraFolders) && clean.extraFolders.every((x) => typeof x === 'string'))) delete clean.extraFolders;
     if (clean.serverUrl) { clean.serverUrl = clean.serverUrl.trim(); if (!isLoopback(clean.serverUrl)) throw new Error('The model server must be on this computer (127.0.0.1 or localhost).'); }
     for (const k of ['imageUrl', 'speechUrl'] as const) if (clean[k]) { clean[k] = clean[k].trim(); if (!isLoopback(clean[k])) throw new Error('Pictures and speech only use programs on this computer (127.0.0.1 or localhost).'); }

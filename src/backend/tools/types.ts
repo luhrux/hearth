@@ -52,6 +52,8 @@ export const fail = (content: string, summary?: string): ToolResult => ({ ok: fa
 
 export async function confirm(ctx: ToolContext, r: { tool: string; title: string; detail: string; reasons: string[]; risk: 'ask' | 'danger'; rule: string | null }): Promise<string | null> {
   if (ctx.services.broker.hasRule(ctx.conversation.id, r.rule)) { ctx.decisions.push('allowed by earlier approval'); return null; }
+  // The user chose to be asked nothing. The activity log still shows what was allowed this way.
+  if (ctx.conversation.mode === 'full') { ctx.decisions.push('allowed by full autonomy'); return null; }
   const a = await ctx.services.broker.askPermission({ ...r, conversationId: ctx.conversation.id }, ctx.signal);
   ctx.decisions.push(a.allow ? (a.always && r.rule ? 'approved for this conversation' : 'approved once') : 'denied');
   return a.allow ? null : `The user did not allow this.${a.note ? ` They said: "${a.note}"` : ''} Do not try the same thing another way. Choose a different approach or ask the user.`;

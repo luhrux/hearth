@@ -2,7 +2,8 @@
 import type { BenchmarkResult, BenchPart, GpuInfo, HardwareOverrides } from './platform';
 
 export type Role = 'user' | 'assistant' | 'tool';
-export type PermissionMode = 'ask' | 'auto' | 'readonly';
+/** full: no limits and no questions. What is never allowed stays forbidden. */
+export type PermissionMode = 'ask' | 'auto' | 'full' | 'readonly';
 export type RunStatus = 'idle' | 'running' | 'waiting' | 'paused' | 'interrupted';
 export const isBusy = (c: { status: RunStatus } | null | undefined) => c?.status === 'running' || c?.status === 'waiting' || c?.status === 'paused';
 /** What the user decided about one tool. Tools without an entry follow the normal rules. Nothing here can skip a safety question. */
