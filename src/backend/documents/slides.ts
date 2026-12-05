@@ -70,7 +70,7 @@ export function toSlides(source: string, pics: Pictures, title?: string): { byte
     'ppt/presentation.xml': strToU8(`${XML}<p:presentation ${NS} saveSubsetFonts="1"><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst><p:sldIdLst>${out.map((_, i) => `<p:sldId id="${256 + i}" r:id="rId${i + 6}"/>`).join('')}</p:sldIdLst><p:sldSz cx="${W}" cy="${H}"/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>`),
     'ppt/_rels/presentation.xml.rels': rels(ids),
     'ppt/presProps.xml': strToU8(`${XML}<p:presentationPr ${NS}/>`),
-    'ppt/viewProps.xml': strToU8(`${XML}<p:viewPr ${NS}><p:normalViewPr/><p:slideViewPr><p:cSldViewPr><p:cViewPr varScale="1"><p:scale><a:sx n="100" d="100"/><a:sy n="100" d="100"/></p:scale><p:origin x="0" y="0"/></p:cViewPr><p:guideLst/></p:cSldViewPr></p:slideViewPr><p:gridSpacing cx="76200" cy="76200"/></p:viewPr>`),
+    'ppt/viewProps.xml': strToU8(`${XML}<p:viewPr ${NS}><p:normalViewPr><p:restoredLeft sz="15620"/><p:restoredTop sz="94660"/></p:normalViewPr><p:slideViewPr><p:cSldViewPr><p:cViewPr varScale="1"><p:scale><a:sx n="100" d="100"/><a:sy n="100" d="100"/></p:scale><p:origin x="0" y="0"/></p:cViewPr><p:guideLst/></p:cSldViewPr></p:slideViewPr><p:gridSpacing cx="76200" cy="76200"/></p:viewPr>`),
     'ppt/tableStyles.xml': strToU8(`${XML}<a:tblStyleLst xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" def="{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}"/>`),
     'ppt/slideMasters/slideMaster1.xml': strToU8(`${XML}<p:sldMaster ${NS}><p:cSld><p:bg><p:bgPr><a:solidFill><a:schemeClr val="bg1"/></a:solidFill><a:effectLst/></p:bgPr></p:bg><p:spTree>${GROUP}</p:spTree></p:cSld><p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/><p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="rId1"/></p:sldLayoutIdLst></p:sldMaster>`),
     'ppt/slideMasters/_rels/slideMaster1.xml.rels': rels([['rId1', 'slideLayout', '../slideLayouts/slideLayout1.xml'], ['rId2', 'theme', '../theme/theme1.xml']]),
@@ -89,13 +89,15 @@ function height(items: Item[], size: number, width: number): number {
   return items.reduce((h, it) => {
     const mono = it.kind === 'code'; const s = mono ? size * 0.8 : size; const room = width / PT - 30 - it.level * 27; const per = Math.max(8, Math.floor(room / (s * (mono ? 0.6 : 0.5))));
     const lines = mono ? it.bits[0].t.split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.length / per)), 0) : Math.max(1, Math.ceil(len(it.bits) / per));
-    return h + (lines * s * 1.2 + s * 0.5) * PT;
+    return h + (lines * s * 1.2 + s * 0.4) * PT;
   }, 0);
 }
 const SIZES = [28, 24, 22, 20, 18, 16, 14];
-const box = (s: Slide) => { const w = W - 2 * M; return { w: s.pics.length ? Math.round(w * 0.55) : w, h: H - (s.title.length ? 1700000 : M) - M - (s.tables.length ? 2200000 : 0) }; };
+/** Below this, a slide with several points is continued on the next one. */
+const READABLE = 18;
+const box = (s: Slide) => { const w = W - 2 * M; return { w: s.pics.length ? Math.round(w * 0.55) : w, h: H - (s.title.length ? 1780000 : M) - M - (s.tables.length ? 2200000 : 0) }; };
 function split(s: Slide): Slide[] {
-  const b = box(s); if (s.items.length < 2 || height(s.items, SIZES.at(-1)!, b.w) <= b.h) return [s];
+  const b = box(s); if (s.items.length < 2 || height(s.items, READABLE, b.w) <= b.h) return [s];
   const half = Math.ceil(s.items.length / 2); const more = s.title.length ? [...s.title, { t: ' (continued)' }] : [];
   return [...split({ ...s, items: s.items.slice(0, half), tables: [] }), ...split({ title: more, depth: s.depth, items: s.items.slice(half), pics: [], tables: s.tables })];
 }
@@ -103,7 +105,7 @@ function split(s: Slide): Slide[] {
 function slide(s: Slide, cover: boolean, link: (u: string) => string, image: (p: Picture) => string): string {
   let id = 1; const shapes: string[] = [];
   const run = (b: Bit, size: number, color: string) => b.br ? `<a:br><a:rPr lang="en-US" sz="${size * 100}"/></a:br>`
-    : `<a:r><a:rPr lang="en-US" sz="${(b.code ? Math.round(size * 0.9) : size) * 100}"${b.b ? ' b="1"' : ''}${b.i ? ' i="1"' : ''}${b.s ? ' strike="sngStrike"' : ''} dirty="0"><a:solidFill><a:srgbClr val="${b.link ? ACCENT : color}"/></a:solidFill>${b.code ? `<a:latin typeface="${MONO}"/>` : ''}${b.link ? `<a:hlinkClick r:id="${link(b.link)}"/>` : ''}</a:rPr><a:t>${esc(b.t)}</a:t></a:r>`;
+    : `<a:r><a:rPr lang="en-US" sz="${(b.code ? Math.round(size * 0.9) : size) * 100}"${b.b ? ' b="1"' : ''}${b.i ? ' i="1"' : ''}${b.s ? ' strike="sngStrike"' : ''} dirty="0"><a:solidFill><a:srgbClr val="${b.link ? ACCENT : color}"/></a:solidFill><a:latin typeface="${b.code ? MONO : FONT}"/>${b.link ? `<a:hlinkClick r:id="${link(b.link)}"/>` : ''}</a:rPr><a:t>${esc(b.t)}</a:t></a:r>`;
   const text = (x: number, y: number, w: number, h: number, paras: string, anchor = 't', fill = '') => shapes.push(`<p:sp><p:nvSpPr><p:cNvPr id="${++id}" name="Text ${id}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="${x}" y="${y}"/><a:ext cx="${w}" cy="${h}"/></a:xfrm><a:prstGeom prst="${fill ? 'roundRect' : 'rect'}"><a:avLst/></a:prstGeom>${fill ? `<a:solidFill><a:srgbClr val="${fill}"/></a:solidFill>` : '<a:noFill/>'}</p:spPr><p:txBody><a:bodyPr wrap="square" lIns="${fill ? 182880 : 0}" tIns="${fill ? 137160 : 0}" rIns="${fill ? 182880 : 0}" bIns="${fill ? 137160 : 0}" anchor="${anchor}"><a:normAutofit/></a:bodyPr><a:lstStyle/>${paras}</p:txBody></p:sp>`);
   const rect = (x: number, y: number, w: number, h: number, color: string) => shapes.push(`<p:sp><p:nvSpPr><p:cNvPr id="${++id}" name="Shape ${id}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="${x}" y="${y}"/><a:ext cx="${w}" cy="${h}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="${color}"/></a:solidFill><a:ln><a:noFill/></a:ln></p:spPr></p:sp>`);
   const para = (bits: Bit[], size: number, color: string, o: { align?: string; pr?: string } = {}) => `<a:p><a:pPr${o.align ? ` algn="${o.align}"` : ''}${o.pr ?? '>'}</a:pPr>${bits.map((b) => run(b, size, color)).join('')}<a:endParaRPr lang="en-US" sz="${size * 100}" dirty="0"/></a:p>`;
@@ -117,15 +119,15 @@ function slide(s: Slide, cover: boolean, link: (u: string) => string, image: (p:
     if (lead) text(M, 3450000, W - 2 * M, 2400000, para(s.items[0].bits, 22, 'C9D3DE', { pr: plain }));
     return wrap(shapes);
   }
-  const top = s.title.length ? 1700000 : M;
-  if (s.title.length) { text(M, 420000, W - 2 * M, 1000000, para(s.title, len(s.title) > 55 ? 28 : 36, INK, { pr: `${plain}` }), 'b'); rect(M, 1480000, 914400, 45720, ACCENT); }
+  const top = s.title.length ? 1780000 : M;
+  if (s.title.length) { text(M, 420000, W - 2 * M, 1000000, para(s.title, len(s.title) > 55 ? 28 : 36, INK, { pr: `${plain}` }), 'b'); rect(M, 1560000, 914400, 45720, ACCENT); }
   const b = box(s); const size = SIZES.find((z) => height(s.items, z, b.w) <= b.h) ?? SIZES.at(-1)!;
   if (s.items.length) {
     const paras = s.items.map((it) => {
       if (it.kind === 'code') return it.bits[0].t.split('\n').map((l) => para([{ t: l || ' ', code: true }], Math.round(size * 0.8), INK, { pr: `${plain}` })).join('');
-      const marL = (it.bullet ? 342900 : 0) + it.level * 342900; const space = `<a:spcBef><a:spcPts val="${size * 40}"/></a:spcBef>`;
+      const step = it.bullet === 'num' ? 457200 : 342900; const marL = (it.bullet ? step : 0) + it.level * 342900; const space = `<a:spcBef><a:spcPts val="${size * 40}"/></a:spcBef>`;
       const bullet = it.bullet === 'dot' ? `<a:buClr><a:srgbClr val="${ACCENT}"/></a:buClr><a:buFont typeface="Arial"/><a:buChar char="•"/>` : it.bullet === 'num' ? `<a:buClr><a:srgbClr val="${ACCENT}"/></a:buClr><a:buFont typeface="+mj-lt"/><a:buAutoNum type="arabicPeriod" startAt="${Math.max(1, it.start ?? 1)}"/>` : '<a:buNone/>';
-      return para(it.bits, it.kind === 'head' ? size + 2 : size, it.kind === 'quote' ? MUTED : INK, { pr: ` marL="${marL}" indent="${it.bullet ? -285750 : 0}">${space}${bullet}` });
+      return para(it.bits, it.kind === 'head' ? size + 2 : size, it.kind === 'quote' ? MUTED : INK, { pr: ` marL="${marL}" indent="${it.bullet ? -step + 57150 : 0}">${space}${bullet}` });
     }).join('');
     const code = s.items.every((it) => it.kind === 'code');
     text(M, top, b.w, Math.min(b.h, Math.round(height(s.items, size, b.w) + 300000)), paras, 't', code ? SOFT : '');

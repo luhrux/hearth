@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import type { BenchmarkResult } from '@shared/platform';
-import type { Conversation, CustomTool, FileChange, FoundMessage, LogEntry, McpServerConfig, Memory, MemoryCategory, Message, Project, ProjectSettings, Settings } from '@shared/types';
+import type { Conversation, CustomTool, Schedule, FileChange, FoundMessage, LogEntry, McpServerConfig, Memory, MemoryCategory, Message, Project, ProjectSettings, Settings } from '@shared/types';
 
 // Each entry upgrades the schema by one version. Never edit an entry that has shipped; add a new one.
 const MIGRATIONS = [`
@@ -31,6 +31,8 @@ CREATE TABLE benchmarks (id TEXT PRIMARY KEY, model TEXT NOT NULL, created_at IN
 ALTER TABLE conversations ADD COLUMN parent_id TEXT;
 ALTER TABLE conversations ADD COLUMN archived INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE projects ADD COLUMN settings TEXT NOT NULL DEFAULT '{}';
+`, `
+CREATE TABLE schedules (id TEXT PRIMARY KEY, config TEXT NOT NULL);
 `];
 
 type Row = Record<string, any>;
@@ -220,4 +222,7 @@ export class Database {
   customTools(): CustomTool[] { return this.all('SELECT * FROM custom_tools').map((r) => json<CustomTool | null>(r.config, null)).filter((x) => x !== null); }
   saveCustomTool(c: CustomTool) { this.run('INSERT INTO custom_tools VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET config = excluded.config', c.id, JSON.stringify(c)); }
   deleteCustomTool(id: string) { this.run('DELETE FROM custom_tools WHERE id = ?', id); }
+  schedules(): Schedule[] { return this.all('SELECT * FROM schedules').map((r) => json<Schedule | null>(r.config, null)).filter((x) => x !== null).sort((a, b) => a.nextRun - b.nextRun); }
+  saveSchedule(s: Schedule) { this.run('INSERT INTO schedules VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET config = excluded.config', s.id, JSON.stringify(s)); }
+  deleteSchedule(id: string) { this.run('DELETE FROM schedules WHERE id = ?', id); }
 }

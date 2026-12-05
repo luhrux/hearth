@@ -80,6 +80,8 @@ function onEvent(e: AppEvent) {
     case 'pictures': if (get().pictures?.state === 'installing' && e.status.state === 'ready') toast('The picture generator is ready. Ask for a picture in any chat.'); set({ pictures: e.status }); break;
     case 'benchmark': onBenchmark(e.progress, e.result, e.error); break;
     case 'error': if (mine) set({ problem: e.message }); else toast(e.message, 'error'); break;
+    case 'reminder': toast(`Reminder: ${e.text}`); break;
+    case 'schedules': window.dispatchEvent(new Event('schedules')); break;
     case 'mcp': window.dispatchEvent(new CustomEvent('mcp', { detail: e.servers })); break;
   }
 }

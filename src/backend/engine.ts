@@ -32,6 +32,8 @@ import { BrowserService, browserTools } from './tools/browser';
 import { customTool, validateCustomTool } from './tools/custom';
 import { dataTools } from './tools/data';
 import { desktopTools } from './tools/desktop';
+import { scheduleTools } from './tools/schedule';
+import { localTime, nextRun } from './services/schedule';
 import { DOCUMENTS, documentTools } from './tools/documents';
 import { filesystemTools } from './tools/filesystem';
 import { FileHistory, publicChange } from './tools/history';
@@ -41,7 +43,7 @@ import { shellTools } from './tools/shell';
 import { newSession, type Host, type Services, type SessionState, type Tool } from './tools/types';
 import { webTools } from './tools/web';
 
-export const BUILT_IN: Tool[] = [...filesystemTools, ...shellTools, ...webTools, ...browserTools, ...dataTools, ...documentTools, ...desktopTools, ...metaTools];
+export const BUILT_IN: Tool[] = [...filesystemTools, ...shellTools, ...webTools, ...browserTools, ...dataTools, ...documentTools, ...desktopTools, ...scheduleTools, ...metaTools];
 const IMAGES = /\.(png|jpe?g|webp|gif|bmp)$/i;
 
 export interface EngineOptions { dataDir: string; trash: (p: string) => Promise<void>; emit: (e: AppEvent) => void; host?: Host; app?: { version: string; way: UpdateWay; /** The folder the installer looks after. */ programDir?: string } }
@@ -75,10 +77,37 @@ export class Engine {
       db: this.db, broker: new Broker(emit), memory: new MemoryStore(this.db), browser: new BrowserService(get), processes: new ProcessManager(emit, () => this.pythonPath()),
       pictures: this.pictures, index: new ProjectIndex(path.join(o.dataDir, 'index.db')), history: new FileHistory(this.db, path.join(o.dataDir, 'backups'), emit, o.trash), settings: get, emit, dataDir: o.dataDir, trash: o.trash,
     };
+    this.clock.unref?.(); this.firstTick.unref?.();
     this.agent = new Agent({
       services: this.services, client: this.models, context: this.context, tools: (c) => this.tools(c), state: (id) => this.state(id), rule: (c, tool) => this.rule(c, tool), gate: (id, signal) => this.gate(id, signal),
       system: (c, able) => systemPrompt(c, get(), this.db.project(c.projectId), this.python(), able, this.paints()), waited: (id) => this.waited(id),
     });
+  }
+  private clock = setInterval(() => void this.tickSchedules(), 20000);
+  private firstTick = setTimeout(() => void this.tickSchedules(), 5000);
+  private closed = false;
+  private ticking = false;
+  /** Shows the reminders and starts the tasks whose time has come. Missed reminders are still shown; a task that is more than 12 hours late is skipped and reported instead. */
+  async tickSchedules(now = Date.now()) {
+    if (this.ticking || this.closed) return; this.ticking = true;
+    try {
+      for (const s of this.db.schedules()) {
+        if (s.nextRun > now) continue; const late = now - s.nextRun > 12 * 3600000;
+        if (s.kind === 'reminder') this.emit({ type: 'reminder', text: late ? `${s.text} (missed: ${localTime(s.nextRun)})` : s.text, conversationId: null });
+        else if (late) this.emit({ type: 'reminder', text: `A scheduled task did not run because Hearth was closed at ${localTime(s.nextRun)}: ${s.text}`, conversationId: s.conversationId });
+        else {
+          let id = s.conversationId && this.db.hasConversation(s.conversationId) && !this.db.conversation(s.conversationId).archived ? s.conversationId : null;
+          // A conversation where the assistant is busy gets the task five minutes later.
+          if (id && this.runs.has(id)) { this.db.saveSchedule({ ...s, nextRun: now + 300000 }); continue; }
+          try {
+            if (!id) id = (await this.api.createConversation({ workspace: s.workspace }).catch(() => this.api.createConversation())).id;
+            s.conversationId = id; await this.api.sendMessage(id, `Scheduled task: ${s.text}`);
+          } catch (e) { this.emit({ type: 'reminder', text: `A scheduled task could not start: ${(e as Error).message}`, conversationId: id }); }
+        }
+        const next = nextRun(s, now); if (next === null) this.db.deleteSchedule(s.id); else this.db.saveSchedule({ ...s, nextRun: next, lastRun: now });
+        this.emit({ type: 'schedules' });
+      }
+    } finally { this.ticking = false; }
   }
   on(fn: (e: AppEvent) => void) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
   private emit(e: AppEvent) {
@@ -126,6 +155,7 @@ export class Engine {
     return s;
   }
   async shutdown() {
+    clearInterval(this.clock); clearTimeout(this.firstTick); this.closed = true;
     for (const r of this.runs.values()) r.abort.abort();
     this.pulls.forEach((p) => p.abort()); this.installing?.abort(); this.updates.cancel(); this.bench?.abort.abort(); await this.pictures.stop();
     await Promise.all([...[...this.runs.values()].map((r) => r.done), this.bench?.done]);
@@ -439,6 +469,8 @@ export class Engine {
       await validateCustomTool(t, taken); this.db.saveCustomTool({ ...t, id });
     },
     deleteCustomTool: async (id: string) => this.db.deleteCustomTool(id),
+    listSchedules: async () => this.db.schedules(),
+    deleteSchedule: async (id: string) => { this.db.deleteSchedule(id); this.emit({ type: 'schedules' }); },
     listTools: async () => this.allTools().concat(BUILT_IN.filter((t) => t.name === 'search_project')).map((t) => ({ name: t.name, description: t.description, readOnly: !!t.readOnly })),
     listLogs: async () => this.db.logs(),
   };

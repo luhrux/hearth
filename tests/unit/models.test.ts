@@ -85,7 +85,7 @@ describe('settings and data', () => {
   test('choosing the processor only reaches the runtime', async () => { const t = await start([{ content: 'ok' }], { hardware: { gpuMemoryGb: 0, ramGb: 0, cpuOnly: true }, topK: 30 }); await t.say('hi'); expect(t.fake.requests[0].options).toMatchObject({ num_gpu: 0, top_k: 30 }); });
   test('a database from the first version is upgraded without losing anything', async () => {
     const { DatabaseSync } = await import('node:sqlite'); const file = `${tmp()}/old.db`; const fresh = new Database(file); fresh.saveProject({ name: 'Old', path: 'C:\\x' }); fresh.close();
-    const raw = new DatabaseSync(file); raw.exec('DROP TABLE benchmarks; ALTER TABLE conversations DROP COLUMN parent_id; ALTER TABLE conversations DROP COLUMN archived; ALTER TABLE projects DROP COLUMN settings; PRAGMA user_version = 1;'); raw.close(); const d = new Database(file); expect(d.projects()[0].name).toBe('Old'); expect(d.benchmarks()).toEqual([]); d.close();
+    const raw = new DatabaseSync(file); raw.exec('DROP TABLE benchmarks; DROP TABLE schedules; ALTER TABLE conversations DROP COLUMN parent_id; ALTER TABLE conversations DROP COLUMN archived; ALTER TABLE projects DROP COLUMN settings; PRAGMA user_version = 1;'); raw.close(); const d = new Database(file); expect(d.projects()[0].name).toBe('Old'); expect(d.benchmarks()).toEqual([]); expect(d.schedules()).toEqual([]); d.close();
   });
   test('downloads that do not fit are refused before they start', async () => { const t = await start([]); t.engine.hardware.freeSpace = () => 1e9; await expect(t.engine.api.pullModel('qwen3.5:9b')).rejects.toThrow(/space/); });
 });

@@ -31,6 +31,7 @@ function label(c: ToolCall): string {
     case 'edit_document': return `Changed ${arg(c, 'path')}`;
     case 'view_image': return `Looked at ${arg(c, 'path')}`;
     case 'read_text_in_image': return `Read the text in ${arg(c, 'path')}`;
+    case 'schedule': return arg(c, 'action') === 'add' ? `Scheduled: ${arg(c, 'text')}` : arg(c, 'action') === 'remove' ? 'Removed a schedule' : 'Looked at the schedules';
     case 'create_chart': return `Drew a chart: ${arg(c, 'title') || arg(c, 'path')}`;
     case 'clipboard': return arg(c, 'action') === 'write' ? 'Copied text for you' : 'Read the clipboard';
     case 'screenshot': return 'Looked at your screen';

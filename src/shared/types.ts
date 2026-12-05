@@ -46,6 +46,12 @@ export interface McpServerConfig {
 }
 export interface McpToolInfo { name: string; description: string; readOnly: boolean; approved: boolean }
 export interface McpServerState extends McpServerConfig { status: 'off' | 'connecting' | 'connected' | 'error'; error: string; tools: McpToolInfo[] }
+/** A reminder, or a task the assistant does by itself at a time. Only while Hearth is open. */
+export interface Schedule {
+  id: string; kind: 'task' | 'reminder'; text: string; repeat: 'once' | 'daily' | 'weekdays' | 'weekly';
+  /** HH:MM in local time. */ time: string; /** For weekly: 0 is Sunday. */ days: number[]; /** For once: the moment. */ at: number;
+  conversationId: string | null; workspace: string; nextRun: number; lastRun: number | null; createdAt: number;
+}
 export interface CustomTool { id: string; name: string; description: string; parameters: { name: string; description: string }[]; command: string; enabled: boolean }
 
 export interface Settings {
@@ -120,7 +126,9 @@ export type AppEvent =
   | { type: 'benchmark'; progress: BenchProgress | null; result: BenchmarkResult | null; error: string }
   | { type: 'error'; conversationId: string; message: string }
   /** A task has ended by itself, not because the user stopped it. */
-  | { type: 'done'; conversationId: string; title: string; text: string; ok: boolean };
+  | { type: 'done'; conversationId: string; title: string; text: string; ok: boolean }
+  | { type: 'reminder'; text: string; conversationId: string | null }
+  | { type: 'schedules' };
 
 export interface ConversationView {
   conversation: Conversation; messages: Message[]; changes: FileChange[]; processes: ProcessInfo[];

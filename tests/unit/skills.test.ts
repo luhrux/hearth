@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { AppEvent } from '@shared/types';
 import { readSlides } from '../../src/backend/documents/read';
 import { Engine } from '../../src/backend/engine';
+import { nextRun, scheduleOf } from '../../src/backend/services/schedule';
 import type { Host } from '../../src/backend/tools/types';
 import { call, fakeOllama, grayPng, scannedPdf, tmp, type Reply } from './helpers';
 
@@ -73,5 +74,31 @@ describe('The notice at the end', () => {
     expect(done).toEqual([{ type: 'done', conversationId: t.id, title: expect.any(String), text: 'Done The website is ready in site/.', ok: true }]);
     await t.e.api.updateConversation(t.id, { title: 'Renamed' }); expect(t.events.filter((x) => x.type === 'done')).toHaveLength(1);
     const slow = await engine([{ content: 'late', delay: 3000 }]); await slow.e.api.sendMessage(slow.id, 'go'); await new Promise((r) => setTimeout(r, 300)); await slow.e.api.stop(slow.id); await slow.e.idle(slow.id); expect(slow.events.filter((x) => x.type === 'done')).toEqual([]);
+  });
+});
+
+describe('Reminders and scheduled tasks', () => {
+  it('finds the next time in local time', () => {
+    const at = (d: number, h: number, m = 0) => new Date(2026, 11, d, h, m).getTime(); // 4 December 2026 is a Friday.
+    expect(nextRun({ repeat: 'daily', time: '08:00', days: [], at: 0 }, at(4, 9))).toBe(at(5, 8)); expect(nextRun({ repeat: 'daily', time: '08:00', days: [], at: 0 }, at(4, 7, 59))).toBe(at(4, 8));
+    expect(nextRun({ repeat: 'weekdays', time: '08:00', days: [], at: 0 }, at(4, 9))).toBe(at(7, 8)); expect(nextRun({ repeat: 'weekly', time: '18:30', days: [3], at: 0 }, at(4, 9))).toBe(at(9, 18, 30));
+    expect(nextRun({ repeat: 'once', time: '', days: [], at: at(4, 10) }, at(4, 11))).toBeNull();
+    expect(scheduleOf({ kind: 'reminder', text: 'x', repeat: 'weekly', time: '9:00' }, at(4, 9))).toContain('days'); expect(scheduleOf({ text: 'x', time: '25:00' }, at(4, 9))).toContain('HH:MM');
+    expect(scheduleOf({ text: 'x', time: '08:00', date: '2026-12-01' }, at(4, 9))).toContain('already passed');
+  });
+  it('asks before adding, shows reminders, runs tasks in their conversation and reports missed ones', async () => {
+    const t = await engine([call('schedule', { action: 'add', kind: 'reminder', text: 'Call the bakery', in_minutes: 30 }), call('schedule', { action: 'add', kind: 'task', text: 'Write the daily note', repeat: 'daily', time: '08:00' }),
+      call('schedule', { action: 'add', kind: 'task', text: 'x', repeat: 'weekly', time: '08:00' }), call('schedule', { action: 'list' }), { content: 'Set.' }, { content: 'The note is written.' }]);
+    await t.say('Plan my day'); const r = t.results(); expect(r.map((m) => m.meta.ok)).toEqual([true, true, false, true]);
+    expect(t.asked).toEqual(['Set a reminder', 'Let the assistant do a task by itself later']); expect(r[3].content).toContain('It is now'); expect(r[3].content).toContain('Call the bakery');
+    const [rem, task] = await t.e.api.listSchedules().then((l) => [l.find((s) => s.kind === 'reminder')!, l.find((s) => s.kind === 'task')!]); expect(task.conversationId).toBe(t.id);
+    await t.e.tickSchedules(rem.nextRun - 1000); expect(t.events.filter((x) => x.type === 'reminder')).toEqual([]);
+    await t.e.tickSchedules(rem.nextRun + 1000); expect(t.events.filter((x) => x.type === 'reminder')).toEqual([{ type: 'reminder', text: 'Call the bakery', conversationId: null }]);
+    expect((await t.e.api.listSchedules()).map((s) => s.kind)).toEqual(['task']);
+    await t.e.tickSchedules(task.nextRun + 1000); await t.e.idle(t.id); const user = t.e.db.messages(t.id).filter((m) => m.role === 'user').at(-1)!; expect(user.content).toBe('Scheduled task: Write the daily note');
+    const again = (await t.e.api.listSchedules())[0]; expect(again.nextRun - task.nextRun).toBeGreaterThan(23 * 3600000); expect(again.lastRun).not.toBeNull();
+    await t.e.tickSchedules(again.nextRun + 13 * 3600000); expect(t.events.filter((x) => x.type === 'reminder').at(-1)).toMatchObject({ text: expect.stringContaining('did not run because Hearth was closed') });
+    expect(t.e.db.messages(t.id).filter((m) => m.role === 'user')).toHaveLength(2);
+    await t.e.api.deleteSchedule(again.id); expect(await t.e.api.listSchedules()).toEqual([]);
   });
 });

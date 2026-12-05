@@ -1,6 +1,7 @@
 import { Plug, Trash2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import type { CustomTool, LogEntry, McpServerState, Memory, MemoryCategory, StoragePart } from '@shared/types';
+import type { CustomTool, LogEntry, McpServerState, Memory, MemoryCategory, Schedule, StoragePart } from '@shared/types';
+import { describe, localTime } from '../../backend/services/schedule';
 import { ago, api, bytes, LINUX, native, SHELL, WINDOWS } from './api';
 import { COMMANDS, keyOf, pressed } from './commands';
 import { useLook } from './look';
@@ -13,7 +14,7 @@ import { Updates } from './Updates';
 import { Dialog, Range, Reset, Segments, Text, Toggle } from './ui';
 import { read, stopReading, useVoice } from './speech';
 
-const TABS = [['general', 'General'], ['answers', 'Answers'], ['permissions', 'Permissions'], ['memory', 'Memory'], ['tools', 'Tools and MCP'], ['media', 'Pictures and speech'], ['keys', 'Keyboard'], ['data', 'Data'], ['log', 'Activity log'], ['about', 'About']] as const;
+const TABS = [['general', 'General'], ['answers', 'Answers'], ['permissions', 'Permissions'], ['memory', 'Memory'], ['scheduled', 'Scheduled'], ['tools', 'Tools and MCP'], ['media', 'Pictures and speech'], ['keys', 'Keyboard'], ['data', 'Data'], ['log', 'Activity log'], ['about', 'About']] as const;
 
 function General() {
   const s = useStore((x) => x.settings)!;
@@ -100,6 +101,16 @@ function Memories() {
   </>;
 }
 
+function Scheduled() {
+  const [list, setList] = useState<Schedule[]>([]); const conversations = useStore((x) => x.conversations);
+  const load = async () => setList((await attempt(() => api.listSchedules())) ?? []);
+  useEffect(() => { void load(); window.addEventListener('schedules', load); return () => window.removeEventListener('schedules', load); }, []);
+  return <><h2>Scheduled</h2>
+    <p className="small dim">Reminders and tasks the assistant set up after asking you. They happen only while Hearth is open. A reminder that was missed is shown when Hearth starts; a task that is more than 12 hours late is skipped, and you are told.</p>
+    <div className="rows">{list.map((s) => <div key={s.id} className="row"><div className="grow"><p>{describe(s)}</p><span className="small faint">Next: {localTime(s.nextRun)}{s.kind === 'task' && s.conversationId && `, in "${conversations.find((c) => c.id === s.conversationId)?.title ?? 'a conversation'}"`}</span></div><button className="ghost" aria-label="Remove schedule" onClick={async () => { await attempt(() => api.deleteSchedule(s.id)); await load(); }}><Trash2 size={13} /></button></div>)}{!list.length && <div className="small dim">Nothing is scheduled. Ask in a chat, for example "remind me at 17:00 to call the bakery".</div>}</div>
+  </>;
+}
+
 /** Splits a command line into arguments, respecting double quotes. */
 const split = (s: string) => [...s.matchAll(/"([^"]*)"|(\S+)/g)].map((m) => m[1] ?? m[2]);
 const join = (a: string[]) => a.map((x) => (/\s/.test(x) || !x ? `"${x}"` : x)).join(' ');
@@ -152,7 +163,7 @@ function Media() {
     <section className="col"><h3>Dictation and recordings</h3><Text id="sp" label="Address of a speech service" placeholder="http://127.0.0.1:8080" hint="For example the server of whisper.cpp, or any local server with the OpenAI address /v1/audio/transcriptions." value={s.speechUrl} onSave={(v) => void saveSettings({ speechUrl: v.trim() })} />
       {s.speechUrl && <><Text id="sm" label="Model" hint="Only needed when the service has several." value={s.speechModel} onSave={(v) => void saveSettings({ speechModel: v.trim() })} /><div className="row"><Test w="speech" /><span className="small faint">Adds a microphone below the message field, and the assistant can write down audio files.</span></div></>}</section></>;
 }
-const VIEW = { general: General, answers: Answers, keys: Shortcuts, data: Data, permissions: Permissions, memory: Memories, tools: Tools, media: Media, log: Log, about: About } as Record<string, () => React.ReactNode>;
+const VIEW = { general: General, answers: Answers, keys: Shortcuts, data: Data, permissions: Permissions, memory: Memories, scheduled: Scheduled, tools: Tools, media: Media, log: Log, about: About } as Record<string, () => React.ReactNode>;
 export function SettingsDialog() {
   const tab = useStore((s) => s.settingsTab)!; const View = VIEW[tab] ?? General; const close = () => useStore.setState({ settingsTab: null });
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && !(e.target as HTMLElement).closest?.('.dialog')) close(); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, []);

@@ -28,6 +28,7 @@ const fromApp = (e: IpcMainInvokeEvent) => e.senderFrame === win?.webContents.ma
 
 function notify(e: AppEvent) {
   if (!win || win.isFocused() || !engine) return;
+  if (e.type === 'reminder') { const n = new Notification({ title: 'Reminder from Hearth', body: e.text }); n.on('click', () => { win?.show(); win?.focus(); }); n.show(); return; }
   const show = (title: string, body: string) => { const n = new Notification({ title, body }); n.on('click', () => { win?.show(); win?.focus(); }); n.show(); };
   if (e.type === 'permission') show('Hearth needs your approval', e.request.title);
   else if (e.type === 'question') show('Hearth has a question', e.request.questions[0].question);
