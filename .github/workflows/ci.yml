@@ -55,8 +55,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-24.04]
+        include:
+          - { os: windows-latest, name: windows, image: '' }
+          # The program for Linux needs a newer system than the machines of GitHub have.
+          - { os: ubuntu-24.04, name: linux, image: 'ubuntu:26.04' }
     runs-on: ${{ matrix.os }}
+    container: ${{ matrix.image }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -74,7 +78,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: pictures-${{ matrix.os }}
+          name: pictures-${{ matrix.name }}
           path: logs/shots
           if-no-files-found: ignore
   linux:
