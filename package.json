@@ -20,6 +20,7 @@
     "live:pictures": "vitest run --config vitest.live.config.ts pictures",
     "live:office": "vitest run --config vitest.live.config.ts office",
     "live:ocr": "vitest run --config vitest.live.config.ts ocr",
+    "live:speech": "vitest run --config vitest.live.config.ts speech",
     "test:update": "vitest run --config vitest.live.config.ts update",
     "test:installed": "vitest run --config vitest.live.config.ts installed",
     "test:app": "vitest run --config vitest.app.config.ts",

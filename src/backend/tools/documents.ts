@@ -10,6 +10,7 @@ import { markdown, picture, pictureNames, toHtml, type Picture, type Pictures } 
 import { DOCUMENTS, readDocument } from '../documents/read';
 import { editWord, toWord } from '../documents/word';
 import { redact } from '../security/redact';
+import { HEARD } from '../services/listen';
 import { AUDIO, makeImage, transcribe } from '../services/media';
 import { clip } from '../services/text';
 import { access, show, writeBytes } from './filesystem';
@@ -173,12 +174,13 @@ export const documentTools: Tool[] = [
     },
   },
   {
-    name: 'transcribe_audio', description: 'Write down what is said in an audio file.', readOnly: true, hidden: (s) => !s.speechUrl,
+    name: 'transcribe_audio', description: 'Write down what is said in an audio file.', readOnly: true, hidden: (s, _c, x) => !s.speechUrl && !x?.listener,
     parameters: { type: 'object', properties: { path: str('An audio file such as WAV, MP3 or M4A') }, required: ['path'] },
     title: (a) => `Write down ${a.path}`,
     run: async (a, ctx) => {
       const r = await load(ctx, a.path, 'transcribe_audio', 500 * 1048576); if (r.path === undefined) return fail(r.error); if (!AUDIO.test(r.path)) return fail('This is not an audio file that is supported.');
-      const t = await transcribe(ctx.services.settings(), r.bytes, r.path, ctx.signal); if (!t) return ok('No speech was recognized in this file.');
+      const s = ctx.services.settings(); if (!s.speechUrl && !HEARD.test(r.path)) return fail('The built-in speech recognition reads WAV, MP3, OGG and FLAC files. Convert the recording first, for example with ffmpeg.');
+      const t = s.speechUrl ? await transcribe(s, r.bytes, r.path, ctx.signal) : await ctx.services.listener.transcribe(r.bytes, r.path, ctx.signal); if (!t) return ok('No speech was recognized in this file.');
       if (t.length < 14000) return ok(redact(t), `${t.split(/\s+/).length} words`); return ok(`${redact(t.slice(0, 14000))}\n[${t.length - 14000} more characters. Cut the recording into parts to get the rest.]`, 'long text');
     },
   },

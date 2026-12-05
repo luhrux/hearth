@@ -50,7 +50,7 @@ jobs:
             release/Hearth-*.zip
           if-no-files-found: ignore
   # Downloads 6.7 GB and makes a small real picture on the processor, so it only runs when somebody asks for it.
-  # Reading text with Tesseract, and Office files made by Hearth, checked with Microsoft's validator and drawn by LibreOffice, so the pictures can be looked at.
+  # Reading text with Tesseract, speech recognition with whisper.cpp, and Office files made by Hearth, checked with Microsoft's validator and drawn by LibreOffice, so the pictures can be looked at.
   office:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -62,9 +62,12 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run live:office
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libreoffice-impress libreoffice-writer poppler-utils tesseract-ocr
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libreoffice-impress libreoffice-writer poppler-utils tesseract-ocr espeak-ng
       - run: npm run live:ocr
+      - run: npm run live:speech
+        if: always()
       - run: dotnet run --project tests/office-check -- logs/office
+        if: always()
       - name: Draw the slides
         if: always()
         run: |

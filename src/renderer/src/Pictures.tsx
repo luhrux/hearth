@@ -24,3 +24,20 @@ export function Pictures() {
     {remove && <Dialog title="Remove the picture generator?" onClose={() => setRemove(false)}><p className="dim">This deletes the program and its model files. Your pictures stay. You can download it again later.</p><div className="row" style={{ justifyContent: 'flex-end' }}><button className="btn" onClick={() => setRemove(false)}>Keep it</button><button className="btn danger" onClick={() => { setRemove(false); setMade(''); void attempt(() => api.removePictures()); }}>Remove</button></div></Dialog>}
   </section>;
 }
+
+/** Adds and removes the built-in speech recognition. */
+export function Speech() {
+  const p = useStore((s) => s.speech); const other = useStore((s) => !!s.settings?.speechUrl); const [remove, setRemove] = useState(false);
+  useEffect(() => { void api.speechStatus().then((speech) => useStore.setState({ speech })); }, []); if (!p) return null;
+  const line = p.state === 'ready' ? 'Speech recognition is installed.' : p.state === 'installing' ? `${p.what || 'Preparing'}, ${bytes(p.completed)} of ${bytes(p.total)}` : p.state === 'unsupported' ? 'There is no built-in speech recognition for this kind of computer yet.' : 'Speech recognition is not installed.';
+  const hint = p.state === 'ready' ? (other ? 'It is not used, because another speech service is set below.' : 'Use the microphone below the message field, or let the assistant write down WAV, MP3, OGG and FLAC files. It finds the language by itself.')
+    : p.state === 'installing' ? 'You can keep chatting. Finished files stay when you cancel.' : p.state === 'unsupported' ? 'You can connect another speech service below.' : 'Dictate messages and write down recordings, on this computer. Nothing you say leaves it.';
+  return <section className="col" aria-label="Speech recognition"><h3>Dictation and recordings</h3>
+    <div className="line"><div><b style={{ fontWeight: 550 }} aria-live="off">{line}</b><p className="small dim">{hint}</p>{p.error && <p className="small bad" role="alert">{p.error}</p>}</div>
+      <div className="row">{p.state === 'missing' ? <button className="btn small primary" onClick={() => void attempt(() => api.installSpeech())}>Download ({bytes(p.size)})</button> : p.state === 'installing' ? <button className="btn small" onClick={() => void api.cancelSpeech()}>Cancel</button>
+        : p.state === 'ready' ? <button className="btn small" onClick={() => setRemove(true)}>Remove</button> : null}</div></div>
+    {p.state === 'installing' && <Meter value={p.total ? p.completed / p.total : 0} />}
+    {p.state === 'missing' && <p className="small faint">Whisper "small" with whisper.cpp, from GitHub and Hugging Face. Both are free to use, also for work (MIT license).</p>}
+    {remove && <Dialog title="Remove the speech recognition?" onClose={() => setRemove(false)}><p className="dim">This deletes the program and its model. Your recordings stay. You can download it again later.</p><div className="row" style={{ justifyContent: 'flex-end' }}><button className="btn" onClick={() => setRemove(false)}>Keep it</button><button className="btn danger" onClick={() => { setRemove(false); void attempt(() => api.removeSpeech()); }}>Remove</button></div></Dialog>}
+  </section>;
+}

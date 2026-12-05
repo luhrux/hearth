@@ -24,6 +24,7 @@ import { AppearanceStore } from './services/appearance';
 import { HardwareService } from './services/hardware';
 import { ProjectIndex } from './services/projectindex';
 import { Pictures } from './services/pictures';
+import { Listener } from './services/listen';
 import { testMedia, transcribe } from './services/media';
 import { cleanRules, SettingsStore } from './services/settings';
 import { Updates } from './services/updates';
@@ -50,7 +51,7 @@ export interface EngineOptions { dataDir: string; trash: (p: string) => Promise<
 
 /** The whole assistant without any window. The app and the tests both use it through `api`. */
 export class Engine {
-  readonly db: Database; readonly settings: SettingsStore; readonly client: OllamaClient; readonly runtime: OllamaRuntime; readonly mcp: McpManager; readonly models: ModelHub; readonly hardware: HardwareService; readonly appearance: AppearanceStore; readonly updates: Updates; readonly pictures: Pictures;
+  readonly db: Database; readonly settings: SettingsStore; readonly client: OllamaClient; readonly runtime: OllamaRuntime; readonly mcp: McpManager; readonly models: ModelHub; readonly hardware: HardwareService; readonly appearance: AppearanceStore; readonly updates: Updates; readonly pictures: Pictures; readonly listener: Listener;
   private services: Services; private agent: Agent; private context: ContextManager;
   private states = new Map<string, SessionState>();
   private runs = new Map<string, { abort: AbortController; done: Promise<void> }>();
@@ -67,6 +68,7 @@ export class Engine {
     this.appearance = new AppearanceStore(o.dataDir); const log = path.join(o.dataDir, 'logs', 'ollama.log'); this.runtime = new OllamaRuntime(get, this.client, emit, log);
     this.models = new ModelHub(this.client, new OpenAiClient(get)); this.hardware = new HardwareService(get, log);
     this.mcp = new McpManager(this.db, emit, o.host); this.updates = new Updates({ ...(o.app ?? { version: '0.0.0', way: 'manual' }), dataDir: o.dataDir, emit });
+    this.listener = new Listener({ dataDir: o.dataDir, settings: get, emit, free: (dir) => this.hardware.freeSpace(dir) });
     this.pictures = new Pictures({
       dataDir: o.dataDir, settings: get, emit, free: (dir) => this.hardware.freeSpace(dir), makeRoom: () => this.makeRoom(),
       hardware: async () => { const used = (await this.hardware.report()).gpus.filter((g) => g.use !== 'no'); return { gpu: used.length > 0, vramGb: Math.max(0, ...used.map((g) => g.vramTotal)) / 1024 ** 3 }; },
@@ -75,7 +77,7 @@ export class Engine {
     this.services = {
       host: o.host ?? {},
       db: this.db, broker: new Broker(emit), memory: new MemoryStore(this.db), browser: new BrowserService(get), processes: new ProcessManager(emit, () => this.pythonPath()),
-      pictures: this.pictures, index: new ProjectIndex(path.join(o.dataDir, 'index.db')), history: new FileHistory(this.db, path.join(o.dataDir, 'backups'), emit, o.trash), settings: get, emit, dataDir: o.dataDir, trash: o.trash,
+      pictures: this.pictures, listener: this.listener, index: new ProjectIndex(path.join(o.dataDir, 'index.db')), history: new FileHistory(this.db, path.join(o.dataDir, 'backups'), emit, o.trash), settings: get, emit, dataDir: o.dataDir, trash: o.trash,
     };
     this.clock.unref?.(); this.firstTick.unref?.();
     this.agent = new Agent({
@@ -138,7 +140,7 @@ export class Engine {
     const key = Object.keys(process.env).find((k) => k.toLowerCase() === 'path') ?? 'Path'; const dir = path.dirname(exe);
     return { [key]: [dir, path.join(dir, 'Scripts'), process.env[key]].filter(Boolean).join(path.delimiter) };
   }
-  private allTools(c?: Conversation): Tool[] { const s = this.settings.get(); const x = { painter: this.pictures.ready(), host: this.o.host ?? {} }; return [...BUILT_IN.filter((t) => !t.hidden?.(s, c, x)), ...this.db.customTools().filter((t) => t.enabled).map(customTool), ...this.mcp.tools()]; }
+  private allTools(c?: Conversation): Tool[] { const s = this.settings.get(); const x = { painter: this.pictures.ready(), listener: this.listener.ready(), host: this.o.host ?? {} }; return [...BUILT_IN.filter((t) => !t.hidden?.(s, c, x)), ...this.db.customTools().filter((t) => t.enabled).map(customTool), ...this.mcp.tools()]; }
   tools(c?: Conversation): Tool[] { return this.allTools(c).filter((t) => this.rule(c, t.name) !== 'off'); }
 
   private paints() { return !!this.settings.get().imageUrl || this.pictures.ready(); }
@@ -157,7 +159,7 @@ export class Engine {
   async shutdown() {
     clearInterval(this.clock); clearTimeout(this.firstTick); this.closed = true;
     for (const r of this.runs.values()) r.abort.abort();
-    this.pulls.forEach((p) => p.abort()); this.installing?.abort(); this.updates.cancel(); this.bench?.abort.abort(); await this.pictures.stop();
+    this.pulls.forEach((p) => p.abort()); this.installing?.abort(); this.updates.cancel(); this.bench?.abort.abort(); await this.pictures.stop(); await this.listener.stop();
     await Promise.all([...[...this.runs.values()].map((r) => r.done), this.bench?.done]);
     await Promise.allSettled([this.services.processes.stopAll(), this.services.browser.close(), this.mcp.stopAll()]);
     await this.runtime.stop(); this.services.index.close(); this.db.close();
@@ -360,7 +362,11 @@ export class Engine {
       catch (e) { if (abort.signal.aborted) return null; throw e; } finally { this.trying = null; }
     },
     /** A recording from the microphone, as WAV. It is not stored. */
-    transcribe: async (wav: string) => { if (typeof wav !== 'string' || wav.length > 100 * 1048576) throw new Error('This recording is too long.'); return transcribe(this.settings.get(), Buffer.from(wav, 'base64'), 'recording.wav'); },
+    transcribe: async (wav: string) => { if (typeof wav !== 'string' || wav.length > 100 * 1048576) throw new Error('This recording is too long.'); const s = this.settings.get(); return s.speechUrl ? transcribe(s, Buffer.from(wav, 'base64'), 'recording.wav') : this.listener.transcribe(Buffer.from(wav, 'base64'), 'recording.wav'); },
+    speechStatus: async () => this.listener.get(),
+    installSpeech: async () => this.listener.install(),
+    cancelSpeech: async () => this.listener.cancel(),
+    removeSpeech: async () => this.listener.remove(),
     changeDiff: async (id: string) => this.services.history.diff(id),
     stopProcess: async (id: string) => this.services.processes.stop(id),
 

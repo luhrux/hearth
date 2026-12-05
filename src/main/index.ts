@@ -48,8 +48,8 @@ function createWindow() {
   // The window only ever shows the app itself. Links open in the normal browser.
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:\/\//.test(url)) void shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e, url) => { if (url !== win?.webContents.getURL()) e.preventDefault(); });
-  // The microphone is the only permission the window can get, and only for dictation with a speech service on this computer.
-  const mic = (p: string, kinds?: readonly string[]) => p === 'media' && !!engine?.settings.get().speechUrl && !!kinds?.length && kinds.every((k) => k === 'audio');
+  // The microphone is the only permission the window can get, and only for dictation, with the built-in speech recognition or a speech service on this computer.
+  const mic = (p: string, kinds?: readonly string[]) => p === 'media' && !!engine && (!!engine.settings.get().speechUrl || engine.listener.ready()) && !!kinds?.length && kinds.every((k) => k === 'audio');
   win.webContents.session.setPermissionRequestHandler((w, p, done, d) => done(w === win?.webContents && mic(p, (d as { mediaTypes?: string[] }).mediaTypes)));
   win.webContents.session.setPermissionCheckHandler((w, p, _o, d) => w === win?.webContents && mic(p, d.mediaType ? [d.mediaType] : []));
   win.webContents.on('before-input-event', (_e, i) => { if (i.type === 'keyDown' && i.key === 'F12' && !app.isPackaged) win?.webContents.toggleDevTools(); });

@@ -16,7 +16,7 @@ function Mic({ add }: { add: (t: string) => void }) {
 }
 
 export function Composer() {
-  const s = useStore(); const { current: c, settings, usage, models, runtime, advice } = s; const layout = useLayout().composer; const [quiet, setQuiet] = useState(''); const key = c?.id ?? 'new'; const text = useStore((s) => s.drafts[key] ?? ''); const setText = (v: string) => useStore.setState((s) => ({ drafts: { ...s.drafts, [key]: v } }));
+  const s = useStore(); const { current: c, settings, usage, models, runtime, advice, speech } = s; const layout = useLayout().composer; const [quiet, setQuiet] = useState(''); const key = c?.id ?? 'new'; const text = useStore((s) => s.drafts[key] ?? ''); const setText = (v: string) => useStore.setState((s) => ({ drafts: { ...s.drafts, [key]: v } }));
   const [files, setFiles] = useState<string[]>([]); const [drag, setDrag] = useState(false); const [sending, setSending] = useState(false); const area = useRef<HTMLTextAreaElement>(null);
   const busy = isBusy(c); const model = c?.model ?? settings?.model ?? '';
   const add = (list: string[]) => setFiles((f) => [...new Set([...f, ...list.filter(Boolean)])].slice(0, 20));
@@ -48,7 +48,7 @@ export function Composer() {
   const items: Record<string, ReactNode> = {
     attach: <button key="attach" className="ghost" aria-label="Attach files" title="Attach files" onClick={async () => add(await native.pickFiles())}><Paperclip size={16} /></button>, mode: <ModeMenu key="mode" />, model: <ModelMenu key="model" />,
     thinking: thinks && <button key="thinking" className={`ghost ${settings?.thinking ? 'on' : ''}`} aria-pressed={!!settings?.thinking} aria-label="Think first" title={settings?.thinking ? 'The model thinks before it answers. Click for quicker answers.' : 'The model answers right away. Click for better results on hard tasks.'} onClick={() => void saveSettings({ thinking: !settings?.thinking })}><Brain size={15} /></button>,
-    mic: settings?.speechUrl && <Mic key="mic" add={(t) => { const now = useStore.getState().drafts[key] ?? ''; setText(now.trim() ? `${now.trimEnd()} ${t}` : t); area.current?.focus(); }} />,
+    mic: (settings?.speechUrl || speech?.state === 'ready') && <Mic key="mic" add={(t) => { const now = useStore.getState().drafts[key] ?? ''; setText(now.trim() ? `${now.trimEnd()} ${t}` : t); area.current?.focus(); }} />,
     context: usage && <span key="context" className="ghost still num" title={`${usage.used.toLocaleString()} of ${usage.limit.toLocaleString()} tokens in use. Older messages are shortened automatically above ${usage.budget.toLocaleString()}.`}>
       <svg className="ring" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.500" stroke="var(--line2)" /><circle cx="10" cy="10" r="7.500" stroke={ratio > 0.8 ? 'var(--warn)' : 'var(--accent)'} strokeDasharray={`${Math.min(1, ratio) * 47.1} 47.1`} /></svg>{tokens(usage.used)}</span>,
   };

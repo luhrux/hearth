@@ -50,7 +50,7 @@ export function whyNot(code: number | null, text: string): string {
   return `(${text.trim().split('\n').at(-1)?.slice(0, 200) || `code ${code}`})`;
 }
 /** A virus scanner can hold new programs for a moment. */
-async function move(from: string, to: string) { for (let i = 0; ; i++) { try { return fs.renameSync(from, to); } catch (e) { if (i >= 20) throw e; await new Promise((r) => setTimeout(r, 250)); } } }
+export async function move(from: string, to: string) { for (let i = 0; ; i++) { try { return fs.renameSync(from, to); } catch (e) { if (i >= 20) throw e; await new Promise((r) => setTimeout(r, 250)); } } }
 
 interface Options {
   dataDir: string; settings: () => Settings; emit: (e: AppEvent) => void;
