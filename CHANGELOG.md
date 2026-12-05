@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.2
+
+- Each suggestion on the start page, such as "Help me buy a fursuit" and "Make a picture", can be switched off under Settings, General.
+
 ## 0.5.1
 
 - The downloads of the picture generator and the AI runtime no longer get stuck when the connection becomes extremely slow. They connect again by themselves and go on where they stopped, also after a short interruption.
