@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.1
+
+- The downloads of the picture generator and the AI runtime no longer get stuck when the connection becomes extremely slow. They connect again by themselves and go on where they stopped, also after a short interruption.
+
 ## 0.5.0
 
 - **A picture generator.** Add it under Settings, Pictures and speech, then ask for a picture in any chat. It runs on your own computer with Z-Image-Turbo and stable-diffusion.cpp. Nothing is downloaded before you click, and the size is shown first.
