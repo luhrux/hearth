@@ -112,13 +112,15 @@ export const documentTools: Tool[] = [
     },
   },
   {
-    name: 'generate_image', description: 'Create a picture from a description and save it as a file.', hidden: (s) => !s.imageUrl,
+    name: 'generate_image', description: 'Create a picture from a description and save it as a file.', hidden: (s, _c, painter) => !s.imageUrl && !painter,
     parameters: { type: 'object', required: ['prompt', 'path'], properties: { prompt: str('What the picture shows, in English, with style and light'), path: str('PNG file to save'), avoid: str('What must not be in it'), width: { type: 'integer', description: 'Default 1024' }, height: { type: 'integer', description: 'Default 1024' } } },
     title: (a) => `Create a picture: ${clip(String(a.prompt ?? ''), 80)}`,
     run: async (a, ctx) => {
-      if (!String(a.prompt ?? '').trim()) return fail('prompt is required.'); const r = await access(ctx, /\.(png|jpe?g)$/i.test(String(a.path)) ? a.path : `${a.path}.png`, 'write', 'generate_image'); if (r.error !== undefined) return fail(r.error);
+      if (!String(a.prompt ?? '').trim()) return fail('prompt is required.'); const s = ctx.services.settings(); const own = !s.imageUrl; const name = String(a.path ?? '').trim(); if (!name) return fail('path is required.');
+      // The built-in painter always makes PNG files.
+      const r = await access(ctx, own ? `${name.replace(/\.(png|jpe?g|webp)$/i, '')}.png` : /\.(png|jpe?g)$/i.test(name) ? name : `${name}.png`, 'write', 'generate_image'); if (r.error !== undefined) return fail(r.error);
       if (fs.existsSync(r.path) && !ctx.state.created.has(key(r.path))) return fail(`${a.path} already exists. Choose another name.`);
-      const bytes = await makeImage(ctx.services.settings(), { prompt: String(a.prompt), avoid: a.avoid, width: a.width, height: a.height }, ctx.signal); const p = picture(bytes); const res = store(ctx, r.path, bytes, p ? `${p.width} x ${p.height}.` : ''); return { ...res, images: [r.path] };
+      const q = { prompt: String(a.prompt), avoid: a.avoid ? String(a.avoid) : undefined, width: a.width, height: a.height }; const bytes = own ? await ctx.services.pictures.make(q, ctx.signal, ctx.onOutput) : await makeImage(s, q, ctx.signal); const p = picture(bytes); const res = store(ctx, r.path, bytes, p ? `${p.width} x ${p.height}.` : ''); return { ...res, images: [r.path] };
     },
   },
   {

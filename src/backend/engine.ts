@@ -23,6 +23,7 @@ import { isInside, isSystemPath, realPath } from './security/paths';
 import { AppearanceStore } from './services/appearance';
 import { HardwareService } from './services/hardware';
 import { ProjectIndex } from './services/projectindex';
+import { Pictures } from './services/pictures';
 import { testMedia, transcribe } from './services/media';
 import { cleanRules, SettingsStore } from './services/settings';
 import { Updates } from './services/updates';
@@ -46,13 +47,13 @@ export interface EngineOptions { dataDir: string; trash: (p: string) => Promise<
 
 /** The whole assistant without any window. The app and the tests both use it through `api`. */
 export class Engine {
-  readonly db: Database; readonly settings: SettingsStore; readonly client: OllamaClient; readonly runtime: OllamaRuntime; readonly mcp: McpManager; readonly models: ModelHub; readonly hardware: HardwareService; readonly appearance: AppearanceStore; readonly updates: Updates;
+  readonly db: Database; readonly settings: SettingsStore; readonly client: OllamaClient; readonly runtime: OllamaRuntime; readonly mcp: McpManager; readonly models: ModelHub; readonly hardware: HardwareService; readonly appearance: AppearanceStore; readonly updates: Updates; readonly pictures: Pictures;
   private services: Services; private agent: Agent; private context: ContextManager;
   private states = new Map<string, SessionState>();
   private runs = new Map<string, { abort: AbortController; done: Promise<void> }>();
   private pauses = new Map<string, { go: () => void; wait: Promise<void> }>();
   private waits = new Map<string, { total: number; since: number; open: Set<string> }>();
-  private pulls = new Map<string, AbortController>(); private installing: AbortController | null = null; private bench: { model: string; abort: AbortController; done: Promise<void> } | null = null;
+  private pulls = new Map<string, AbortController>(); private installing: AbortController | null = null; private trying: AbortController | null = null; private bench: { model: string; abort: AbortController; done: Promise<void> } | null = null;
   private listeners = new Set<(e: AppEvent) => void>();
 
   constructor(private o: EngineOptions) {
@@ -63,15 +64,19 @@ export class Engine {
     this.appearance = new AppearanceStore(o.dataDir); const log = path.join(o.dataDir, 'logs', 'ollama.log'); this.runtime = new OllamaRuntime(get, this.client, emit, log);
     this.models = new ModelHub(this.client, new OpenAiClient(get)); this.hardware = new HardwareService(get, log);
     this.mcp = new McpManager(this.db, emit, o.host); this.updates = new Updates({ ...(o.app ?? { version: '0.0.0', way: 'manual' }), dataDir: o.dataDir, emit });
+    this.pictures = new Pictures({
+      dataDir: o.dataDir, settings: get, emit, free: (dir) => this.hardware.freeSpace(dir), makeRoom: () => this.makeRoom(),
+      hardware: async () => { const used = (await this.hardware.report()).gpus.filter((g) => g.use !== 'no'); return { gpu: used.length > 0, vramGb: Math.max(0, ...used.map((g) => g.vramTotal)) / 1024 ** 3 }; },
+    });
     this.context = new ContextManager(this.db, o.host?.shrink);
     this.services = {
       host: o.host ?? {},
       db: this.db, broker: new Broker(emit), memory: new MemoryStore(this.db), browser: new BrowserService(get), processes: new ProcessManager(emit, () => this.pythonPath()),
-      index: new ProjectIndex(path.join(o.dataDir, 'index.db')), history: new FileHistory(this.db, path.join(o.dataDir, 'backups'), emit, o.trash), settings: get, emit, dataDir: o.dataDir, trash: o.trash,
+      pictures: this.pictures, index: new ProjectIndex(path.join(o.dataDir, 'index.db')), history: new FileHistory(this.db, path.join(o.dataDir, 'backups'), emit, o.trash), settings: get, emit, dataDir: o.dataDir, trash: o.trash,
     };
     this.agent = new Agent({
       services: this.services, client: this.models, context: this.context, tools: (c) => this.tools(c), state: (id) => this.state(id), rule: (c, tool) => this.rule(c, tool), gate: (id, signal) => this.gate(id, signal),
-      system: (c, able) => systemPrompt(c, get(), this.db.project(c.projectId), this.python(), able), waited: (id) => this.waited(id),
+      system: (c, able) => systemPrompt(c, get(), this.db.project(c.projectId), this.python(), able, this.paints()), waited: (id) => this.waited(id),
     });
   }
   on(fn: (e: AppEvent) => void) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
@@ -103,8 +108,15 @@ export class Engine {
     const key = Object.keys(process.env).find((k) => k.toLowerCase() === 'path') ?? 'Path'; const dir = path.dirname(exe);
     return { [key]: [dir, path.join(dir, 'Scripts'), process.env[key]].filter(Boolean).join(path.delimiter) };
   }
-  private allTools(c?: Conversation): Tool[] { const s = this.settings.get(); return [...BUILT_IN.filter((t) => !t.hidden?.(s, c)), ...this.db.customTools().filter((t) => t.enabled).map(customTool), ...this.mcp.tools()]; }
+  private allTools(c?: Conversation): Tool[] { const s = this.settings.get(); const painter = this.pictures.ready(); return [...BUILT_IN.filter((t) => !t.hidden?.(s, c, painter)), ...this.db.customTools().filter((t) => t.enabled).map(customTool), ...this.mcp.tools()]; }
   tools(c?: Conversation): Tool[] { return this.allTools(c).filter((t) => this.rule(c, t.name) !== 'off'); }
+
+  private paints() { return !!this.settings.get().imageUrl || this.pictures.ready(); }
+  /** The chat model fills most of the graphics memory, so it is unloaded before a picture is made. */
+  private async makeRoom() {
+    if (this.runtime.get().state !== 'running') return; for (const m of await this.client.loaded()) await this.client.unload(m.name);
+    for (let i = 0; i < 40 && (await this.client.loaded()).length; i++) await new Promise((r) => setTimeout(r, 250));
+  }
 
   /** After a restart, files this conversation created are still known from the history, so they can be edited without reading them all again. */
   private state(id: string): SessionState {
@@ -114,7 +126,7 @@ export class Engine {
   }
   async shutdown() {
     for (const r of this.runs.values()) r.abort.abort();
-    this.pulls.forEach((p) => p.abort()); this.installing?.abort(); this.updates.cancel(); this.bench?.abort.abort();
+    this.pulls.forEach((p) => p.abort()); this.installing?.abort(); this.updates.cancel(); this.bench?.abort.abort(); await this.pictures.stop();
     await Promise.all([...[...this.runs.values()].map((r) => r.done), this.bench?.done]);
     await Promise.allSettled([this.services.processes.stopAll(), this.services.browser.close(), this.mcp.stopAll()]);
     await this.runtime.stop(); this.services.index.close(); this.db.close();
@@ -228,7 +240,7 @@ export class Engine {
     openConversation: async (id: string): Promise<ConversationView> => {
       const c = this.db.conversation(id); const s = this.settings.get(); const state = this.state(id);
       const schemas = JSON.stringify(this.tools(c).map((t) => ({ name: t.name, description: t.description, parameters: t.parameters })));
-      const { usage } = this.context.build(c, systemPrompt(c, s, this.db.project(c.projectId), ''), schemas, { numCtx: s.numCtx, budget: Math.floor(s.numCtx * s.contextBudget) - Math.min(2048, Math.floor(s.numCtx * 0.1)) }, c.model ?? s.model);
+      const { usage } = this.context.build(c, systemPrompt(c, s, this.db.project(c.projectId), '', true, this.paints()), schemas, { numCtx: s.numCtx, budget: Math.floor(s.numCtx * s.contextBudget) - Math.min(2048, Math.floor(s.numCtx * 0.1)) }, c.model ?? s.model);
       return { conversation: c, messages: this.db.messages(id).filter((m) => !m.meta.hidden), changes: this.db.changes(id).map(publicChange), processes: this.services.processes.list(id), usage, hosts: [...state.hosts], ...this.services.broker.pending(id) };
     },
     createConversation: async (p: { projectId?: string | null; workspace?: string; mode?: PermissionMode } = {}) => {
@@ -283,7 +295,7 @@ export class Engine {
     compact: async (id: string) => {
       this.notRunning(id); const c = this.db.conversation(id); const s = this.settings.get(); const model = c.model ?? s.model; const abort = new AbortController();
       await this.ready(model);
-      const work = this.context.prepare(id, systemPrompt(c, s, this.db.project(c.projectId), this.python()), '[]', { numCtx: s.numCtx, budget: Math.floor(s.numCtx * s.contextBudget) }, model,
+      const work = this.context.prepare(id, systemPrompt(c, s, this.db.project(c.projectId), this.python(), true, this.paints()), '[]', { numCtx: s.numCtx, budget: Math.floor(s.numCtx * s.contextBudget) }, model,
         async (p) => (await this.models.chat({ model, messages: [{ role: 'user', content: p }], think: false, numCtx: s.numCtx, maxOutput: 1800, temperature: 0.2, topP: 0.9, keepAliveMin: s.keepAliveMin }, abort.signal, () => undefined)).content,
         (text) => this.emit({ type: 'activity', conversationId: id, text }), true);
       const done = work.then(() => undefined, () => undefined).then(() => { this.runs.delete(id); this.emit({ type: 'activity', conversationId: id, text: '' }); this.setStatus(id, 'idle'); });
@@ -301,6 +313,17 @@ export class Engine {
       return type && `data:image/${type};base64,${b.toString('base64')}`;
     },
     testMedia: async (which: 'image' | 'speech') => testMedia(this.settings.get(), which === 'image' ? 'image' : 'speech'),
+    picturesStatus: async () => this.pictures.get(),
+    installPictures: async () => this.pictures.install(),
+    cancelPictures: async () => { this.pictures.cancel(); this.trying?.abort(); },
+    removePictures: async () => this.pictures.remove(),
+    /** Makes one picture for the settings and returns it. It is not stored. */
+    tryPictures: async () => {
+      if (this.bench) throw new Error('A benchmark is running. Wait until it is finished.'); if (this.runs.size) throw new Error('Wait until the assistant is finished.'); if (this.trying) throw new Error('A picture is already being made.');
+      const abort = new AbortController(); this.trying = abort;
+      try { return `data:image/png;base64,${(await this.pictures.make({ prompt: 'A red fox sitting in a snowy pine forest at sunrise, soft golden light, detailed photo', width: 768, height: 512 }, abort.signal)).toString('base64')}`; }
+      catch (e) { if (abort.signal.aborted) return null; throw e; } finally { this.trying = null; }
+    },
     /** A recording from the microphone, as WAV. It is not stored. */
     transcribe: async (wav: string) => { if (typeof wav !== 'string' || wav.length > 100 * 1048576) throw new Error('This recording is too long.'); return transcribe(this.settings.get(), Buffer.from(wav, 'base64'), 'recording.wav'); },
     changeDiff: async (id: string) => this.services.history.diff(id),

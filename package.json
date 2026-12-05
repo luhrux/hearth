@@ -1,7 +1,7 @@
 {
   "name": "hearth",
   "productName": "Hearth",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "description": "A private AI assistant that runs on your own computer and does real work",
   "author": "Luhrux",
   "license": "MIT",
@@ -17,6 +17,7 @@
     "dist:linux": "npm run build && electron-builder --linux --publish never",
     "live": "vitest run --config vitest.live.config.ts agent",
     "live:runtime": "vitest run --config vitest.live.config.ts runtime",
+    "live:pictures": "vitest run --config vitest.live.config.ts pictures",
     "test:update": "vitest run --config vitest.live.config.ts update",
     "test:installed": "vitest run --config vitest.live.config.ts installed",
     "test:app": "vitest run --config vitest.app.config.ts",

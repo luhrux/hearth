@@ -147,6 +147,7 @@ function Questions({ r }: { r: QuestionRequest }) {
   );
 }
 
+const PAINT = 'Make a picture of a cozy cabin in a snowy forest at night, with warm light in the windows.';
 const IDEAS = [['Build something', `Create a small ${SYSTEM} tool that shows my CPU and memory use in a clean window.`], ['Fix a project', 'Look at the project in my workspace, run its tests and fix what is broken.'], ['Make a website', 'Build a dark, modern portfolio website with React and TypeScript, and test it in the browser.'], ['Research', `Research how ${SYSTEM} handles HDR on external monitors and write a short report with sources.`], ['Help me buy a fursuit', 'Help me buy a fursuit. Ask me about my character, budget and country first, then find makers or finished suits that fit, and compare prices, waiting times, reviews and how to order safely. Do not order anything.']];
 
 /** Marks matches with the highlighting of the browser itself, so the text of the answers is never changed. */
@@ -195,7 +196,9 @@ export function Chat() {
       {!visible.length && !live ? (
         <div className="grow" style={{ minHeight: 0, overflowY: 'auto' }}><div className="welcome">
           <Logo size={42} /><h1>{s.settings?.userName ? `What shall we make, ${s.settings.userName}?` : 'What shall we make?'}</h1>
-          <div className="ideas">{IDEAS.map(([t, text]) => <button key={t} className="idea" onClick={() => window.dispatchEvent(new CustomEvent('idea', { detail: text }))}><b>{t}</b>{text}</button>)}</div>
+          <div className="ideas">{IDEAS.map(([t, text]) => <button key={t} className="idea" onClick={() => window.dispatchEvent(new CustomEvent('idea', { detail: text }))}><b>{t}</b>{text}</button>)}
+            {s.settings?.imageUrl || s.pictures?.state === 'ready' ? <button className="idea" onClick={() => window.dispatchEvent(new CustomEvent('idea', { detail: PAINT }))}><b>Make a picture</b>{PAINT}</button>
+              : s.pictures && s.pictures.state !== 'unsupported' && <button className="idea" onClick={() => useStore.setState({ settingsTab: 'media' })}><b>Make a picture</b>{s.pictures.state === 'installing' ? 'The picture generator is being downloaded.' : 'Add the picture generator first. You can see its size before anything is downloaded.'}</button>}</div>
         </div></div>
       ) : (
         <div className="scroll" ref={scroller} onScroll={onScroll}><div className="thread">

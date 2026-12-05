@@ -45,6 +45,15 @@ it('writes down what is said, and only when a service is set up', async () => {
   expect(await page.evaluate(() => navigator.mediaDevices.getUserMedia({ video: true }).then(() => 'allowed', (e) => e.name))).toBe('NotAllowedError');
 });
 
+it('offers the picture generator with its size, and downloads nothing before the click', async () => {
+  await page.keyboard.press('Control+n'); const card = page.locator('.idea', { hasText: 'Make a picture' }); await card.waitFor(); await page.waitForTimeout(300); await shot('d4-ideas'); await card.click();
+  const box = page.getByRole('region', { name: 'Create pictures' }); await box.getByRole('button', { name: /^Download \(6\.\d GB\)$/ }).waitFor(); await box.scrollIntoViewIfNeeded(); await page.waitForTimeout(300); await shot('d5-generator'); expect(fs.existsSync(path.join(dataDir, 'runtime'))).toBe(false);
+  // The states of a download, without downloading 6 GB.
+  const show = (status: object) => app.evaluate(({ BrowserWindow }, s) => BrowserWindow.getAllWindows()[0].webContents.send('event', { type: 'pictures', status: s }), { state: 'missing', what: '', completed: 0, total: 0, size: 0, error: '', ...status });
+  await show({ state: 'installing', what: 'Downloading the picture model', completed: 3e9, total: 6.7e9 }); await box.getByText(/Downloading the picture model, /).waitFor(); await box.getByRole('button', { name: 'Cancel' }).waitFor(); await shot('d6-generator-loading');
+  await show({ state: 'ready' }); await box.getByRole('button', { name: 'Make a test picture' }).waitFor(); await shot('d7-generator-ready'); await box.getByRole('button', { name: 'Remove' }).click(); await page.getByRole('button', { name: 'Keep it' }).click(); await show({ size: 6.7e9, error: 'There is not enough space.' }); await box.getByRole('alert').waitFor(); await page.keyboard.press('Escape');
+});
+
 it('has settings for voices and local services', async () => {
   await page.keyboard.press('Control+,'); await page.locator('.tabs').getByRole('button', { name: 'Pictures and speech' }).click(); await page.waitForTimeout(400); await shot('d3-media'); await page.getByRole('button', { name: 'Try it' }).first().click(); await page.getByText('The speech service works').waitFor();
   const address = page.getByLabel('Address of a speech service'); await address.fill('https://speech.example.com'); await address.blur(); await page.getByText('only use programs on this computer').waitFor(); await address.fill(''); await address.blur(); await page.keyboard.press('Escape'); await page.getByRole('button', { name: 'Dictate' }).waitFor({ state: 'detached' });

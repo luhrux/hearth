@@ -11,6 +11,7 @@ You do not have to know anything about local AI. Hearth looks at your computer, 
 - **Finds the right model.** It reads your processor, memory and graphics cards and recommends a model for everyday use, programming, autonomous work, long texts and more. Every recommendation has reasons, and estimated speeds are never mixed up with measured ones.
 - **Works on its own, with limits you set.** It shows its plan, every file it changes and every command it runs. You can pause, stop, undo file changes, and decide what it may do. It asks before anything risky.
 - **Handles your files.** Code, text, Word, Excel, PowerPoint and PDF, as well as pictures when the model can see.
+- **Makes pictures.** An optional picture generator runs on your own graphics card. You choose whether to download it.
 - **Looks the way you like.** Eight themes, six workspaces, your own colors, fonts, shapes and layout, safe custom CSS, and undo for every step.
 - **Keeps things together.** Projects with their own instructions and permissions, a memory you can read and edit, search in all conversations.
 - **Can be extended.** MCP servers, your own tools, and a second local model server such as LM Studio or llama.cpp.

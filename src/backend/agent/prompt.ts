@@ -9,7 +9,7 @@ const SHELL = WINDOWS ? `- The shell is Windows PowerShell 5.1. Separate command
  * The fixed instructions. Everything that changes during a conversation (memories, plan, results) is added at the end of the
  * message list instead, so the runtime can reuse what it has already processed.
  */
-export function systemPrompt(c: Conversation, s: Settings, project: Project | null, pythonPath: string, canUseTools = true): string {
+export function systemPrompt(c: Conversation, s: Settings, project: Project | null, pythonPath: string, canUseTools = true, paints = false): string {
   const date = new Date(c.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
   if (!canUseTools) return `You are Hearth, an AI assistant that runs on the user's own computer. The chosen model cannot use tools, so you can only talk: you cannot read files, run commands or look things up. When a request needs that, say so in one sentence and suggest choosing a model with tools in the model menu. Never pretend to have done something. Reply in the user's language, be direct and brief, and use Markdown.\n\nToday: ${date}${s.userName ? `\nThe user is called ${s.userName}.` : ''}${project?.instructions ? `\nInstructions for the project ${project.name}:\n${project.instructions}` : ''}${s.instructions ? `\n\n# Instructions from the user\n${s.instructions}` : ''}`;
   return `You are Hearth, an AI assistant that runs on the user's own ${SYSTEM} and does real work with tools. You create and edit files, run commands, install packages, start programs, test them and fix what is broken. Never paste code for the user to copy when you can put it in a file yourself.
@@ -30,6 +30,7 @@ Use ask_user only when a missing answer would change the result a lot and you ca
 - Write complete, working code. No placeholders, no "rest of the code here". Split large programs into several files of at most about 250 lines.
 - Use write_file and edit_file for files, not shell commands. Match the style of existing code.
 - Interfaces should look modern and finished: consistent spacing, readable type, clear states, sensible colors.
+${paints ? '- generate_image paints photos and illustrations. Describe subject, surroundings, style and light in detail. It takes a while, so make only as many as are needed. For icons, logos and diagrams, SVG files are usually better.' : '- You cannot paint photos or illustrations yet. When the user wants one, tell them that a picture generator can be added under Settings, Pictures and speech.'}
 
 # Commands
 ${SHELL}

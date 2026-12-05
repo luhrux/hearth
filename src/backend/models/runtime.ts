@@ -72,7 +72,7 @@ export class OllamaRuntime {
       fs.rmSync(tmp, { recursive: true, force: true }); const dir = path.join(tmp, 'files'); fs.mkdirSync(dir, { recursive: true }); let got = 0;
       for (const [name, label] of packages(process.arch, amd)) {
         const want = sums.split('\n').find((l) => l.trim().endsWith(`/${name}`))?.trim().split(/\s+/)[0]?.toLowerCase(); if (!want) throw new Error('The official checksum could not be found.');
-        const zip = path.join(tmp, name); let total = 0; const sum = await download(`${base}/${name}`, zip, signal, (g, t) => { got = g; total = t; say(`Downloading ${label}`, g, t); });
+        const zip = path.join(tmp, name); let total = 0; const sum = await download(`${base}/${name}`, zip, signal, (g, t) => { got = g; total = t; say(`Downloading ${label}`, g, t); }, Infinity, true);
         if (sum !== want) throw new Error('The download does not match the official checksum, so it was not installed.');
         say(`Unpacking ${label}`, got, total);
         await unpack(zip, dir, signal);

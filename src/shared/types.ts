@@ -90,6 +90,8 @@ export interface ContextUsage { used: number; budget: number; limit: number; sys
 
 /** How a copy of Hearth gets a new version: through its installer, by replacing the AppImage, or by hand. */
 export type UpdateWay = 'installer' | 'appimage' | 'manual';
+/** The built-in picture generator. `size` is what still has to be downloaded. */
+export interface PicturesStatus { state: 'unsupported' | 'missing' | 'installing' | 'ready'; what: string; completed: number; total: number; size: number; error: string }
 export interface UpdateStatus { state: 'idle' | 'checking' | 'current' | 'available' | 'downloading' | 'ready' | 'error'; current: string; version: string; notes: string; page: string; way: UpdateWay; completed: number; total: number; error: string; checkedAt: number }
 
 export type AppEvent =
@@ -113,6 +115,7 @@ export type AppEvent =
   | { type: 'install'; status: string; completed: number; total: number; done: boolean; error: string }
   | { type: 'mcp'; servers: McpServerState[] }
   | { type: 'update'; status: UpdateStatus }
+  | { type: 'pictures'; status: PicturesStatus }
   | { type: 'benchmark'; progress: BenchProgress | null; result: BenchmarkResult | null; error: string }
   | { type: 'error'; conversationId: string; message: string };
 

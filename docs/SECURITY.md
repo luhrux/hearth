@@ -23,6 +23,8 @@ A command that cannot be checked is not run.
 
 **MCP and custom tools.** Tools of an MCP server stay hidden from the model until you switch on each one, and then ask before first use in a conversation. Changing the program of a server removes its approvals. Values for custom tools are passed as data and are never inserted into the command. Environment variables of MCP servers are stored encrypted with your user account. On Linux that needs a password store such as GNOME Keyring or KWallet. Without one they are not saved, because a fixed key would protect nothing.
 
+**The picture generator** is only downloaded after a click. The addresses, sizes and checksums of its files are fixed in Hearth, and a file that differs is deleted. It runs only while it makes a picture and opens no network port. Descriptions are passed to it as a file and are not stored inside the pictures.
+
 **Other programs on this computer.** A second model server, a speech service and a picture service can only be addresses on this computer. Redirects to other places are not followed.
 
 **Downloads.** Ollama comes from its official release and is checked against the published checksum. Models come from the official Ollama registry, and Ollama checks each part. Nothing is downloaded without your choice.

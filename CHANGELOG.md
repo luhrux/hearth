@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0
+
+- **A picture generator.** Add it under Settings, Pictures and speech, then ask for a picture in any chat. It runs on your own computer with Z-Image-Turbo and stable-diffusion.cpp. Nothing is downloaded before you click, and the size is shown first.
+- The picture generator needs about 6.7 GB on the drive and a 64-bit PC with Windows or a new Linux. On an RTX 3060 a picture takes about 45 seconds. Without a graphics card it can take many minutes.
+- The AI runtime is downloaded with a faster method, which is also used for the picture generator. There it was more than ten times faster than the old one on the PC it was tested on.
+
 ## 0.4.1
 
 - **Updating and uninstalling no longer delete your own files in the program folder.** Until now the Windows installer emptied the whole folder. From this version on it only removes what Hearth has installed. The update to 0.4.1 itself still uses the old way, so move your own files out of the program folder first.

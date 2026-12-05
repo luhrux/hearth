@@ -6,7 +6,8 @@ What is missing, limited or untested. Everything described in the [user guide](d
 
 - **macOS.** Its hardware can be read, and many rules for Linux fit, but there is no package and nobody has tried it.
 - **Reading scanned pages** that contain no text
-- **Built-in speech and picture models.** Hearth uses programs you run yourself.
+- **Built-in speech models.** Hearth uses a speech program you run yourself. Pictures have a built-in generator.
+- **The picture generator on a Mac, on ARM computers and on Linux systems older than about Ubuntu 26.04.** Its program is not made for them.
 - **Other icon packs.** Size and line width of the icons can be changed.
 - **Spoken conversation** that listens all the time. You can dictate a message and have an answer read aloud.
 - **A GitHub page in the app.** The assistant can use `git` and `gh` through commands, and asks before it uploads anything.

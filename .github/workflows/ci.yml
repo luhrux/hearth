@@ -49,6 +49,34 @@ jobs:
             release/Hearth-*.exe
             release/Hearth-*.zip
           if-no-files-found: ignore
+  # Downloads 6.7 GB and makes a small real picture on the processor, so it only runs when somebody asks for it.
+  pictures:
+    if: github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run live:pictures
+        env:
+          HEARTH_CPU: 1
+      - run: cat logs/pictures-steps.log
+        if: always()
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures-${{ matrix.os }}
+          path: logs/shots
+          if-no-files-found: ignore
   linux:
     runs-on: ubuntu-24.04
     timeout-minutes: 45

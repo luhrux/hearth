@@ -78,7 +78,7 @@ Find these under Settings, Pictures and speech.
 | Look at pictures, screenshots and websites | A model that can see. The Library marks them with Pictures. |
 | Read answers aloud | Nothing. The voices of the system are used. Linux needs Speech Dispatcher. |
 | Dictate, and write down recordings | A speech program on this computer, such as the server of [whisper.cpp](https://github.com/ggml-org/whisper.cpp) |
-| Create pictures | A picture program on this computer, such as Stable Diffusion WebUI Forge started with `--api` |
+| Create pictures | The built-in picture generator, a download of about 6.7 GB. You can also connect a picture program you run yourself, such as Stable Diffusion WebUI Forge started with `--api` |
 
 Buttons and tools for the last two appear only after you entered an address. Hearth does not install these programs and refuses addresses on the internet.
 
