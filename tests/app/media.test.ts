@@ -15,9 +15,11 @@ const REPORT = `# Quarterly report\n\nSales grew by **12 percent**. See [the sou
 
 beforeAll(async () => {
   fs.mkdirSync(shots, { recursive: true }); fs.copyFileSync('build-resources/icon.png', path.join(workspace, 'logo.png'));
-  fake = await fakeOllama([call('create_document', { path: 'report.pdf', content: REPORT }), call('view_image', { path: 'logo.png' }), { content: 'I wrote **report.pdf** and looked at the logo.' }], ['completion', 'tools', 'vision']);
+  fake = await fakeOllama([call('create_document', { path: 'report.pdf', content: REPORT }), call('view_image', { path: 'logo.png' }), { content: 'I wrote **report.pdf** and looked at the logo.' },
+    call('create_chart', { path: 'sales.png', type: 'bar', title: 'Sales', labels: ['April', 'May', 'June'], series: [{ name: 'Shop', values: [1200, 1344, 980] }] }), call('clipboard', { action: 'write', text: 'Copied by Hearth' }), call('screenshot', {}), { content: 'The chart is ready.' }], ['completion', 'tools', 'vision']);
   speech = http.createServer((q, r) => { let n = 0; q.on('data', (d) => (n += d.length)); q.on('end', () => { heard.push(n); r.setHeader('content-type', 'application/json'); r.end(JSON.stringify({ text: 'Please add a chart.' })); }); }); await new Promise<void>((x) => speech.listen(0, '127.0.0.1', x));
   const e = new Engine({ dataDir, emit: () => undefined, trash: async () => undefined }); e.settings.update({ ollamaUrl: fake.url, model: 'fake:1b', workspaceRoot: workspace, setupDone: true, userName: 'Robin', speechUrl: `http://127.0.0.1:${(speech.address() as any).port}` });
+  e.db.saveSchedule({ id: 'sched-1', kind: 'reminder', text: 'Call the bakery', repeat: 'daily', time: '17:00', days: [], at: 0, conversationId: null, workspace, nextRun: Date.now() + 3600000, lastRun: null, createdAt: Date.now() });
   await e.api.saveMcp({ name: 'Notes', transport: 'stdio', command: 'x.exe', args: [], env: { NOTES_KEY: 'plain-secret-value' }, url: '', enabled: false, approvedTools: [] }); await e.shutdown();
   const env = Object.fromEntries(Object.entries({ ...process.env, HEARTH_DATA_DIR: dataDir }).filter(([k, v]) => v !== undefined && k !== 'ELECTRON_RUN_AS_NODE')) as Record<string, string>;
   const flags = ['--use-fake-device-for-media-stream']; app = await _electron.launch(process.env.HEARTH_EXE ? { executablePath: process.env.HEARTH_EXE, args: flags, env } : { args: ['.', ...flags], env }); page = await app.firstWindow(); page.setDefaultTimeout(20000); page.on('pageerror', (x) => errors.push(x.message)); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -29,6 +31,20 @@ it('makes a real PDF and shows pictures in the chat', async () => {
   await page.getByLabel('Message', { exact: true }).fill('Write the report as a PDF'); await page.keyboard.press('Enter'); await page.getByText('looked at the logo').waitFor(); await page.locator('.pictures img').first().waitFor(); await page.waitForTimeout(400); await shot('d1-pictures');
   const bytes = fs.readFileSync(path.join(workspace, 'report.pdf')); expect(bytes.subarray(0, 5).toString()).toBe('%PDF-'); const { pages } = await readDocument(bytes, 'report.pdf'); expect(pages.join(' ')).toMatch(/Quarterly report[\s\S]*12 percent[\s\S]*April[\s\S]*1,344/); fs.mkdirSync('logs/documents', { recursive: true }); fs.writeFileSync('logs/documents/report.pdf', bytes);
   const { images } = fake.requests[2].messages.at(-1); expect(images).toHaveLength(1);
+});
+
+it('draws a chart, copies a result and looks at the screen inside the real app', async () => {
+  const before = await app.evaluate(({ clipboard }) => clipboard.readText());
+  try {
+    await page.getByLabel('Message', { exact: true }).fill('Draw the sales'); await page.keyboard.press('Enter');
+    await page.getByRole('alertdialog').waitFor(); expect(await page.getByRole('alertdialog').innerText()).toContain('Look at your screen'); await page.getByRole('button', { name: 'Allow once' }).click();
+    await page.getByText('The chart is ready.').waitFor(); await page.waitForTimeout(400); if (process.env.CI) await shot('d11-chart'); // The chat shows the real screen, which must stay private on a personal computer.
+    const png = fs.readFileSync(path.join(workspace, 'sales.png')); expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1200, 720]); expect(png.length).toBeGreaterThan(5000); const corners = await app.evaluate(({ nativeImage }, p) => { const b = nativeImage.createFromPath(p).toBitmap(); return [[1195, 715], [1195, 300], [600, 715]].map(([x, y]) => [...b.subarray((y * 1200 + x) * 4, (y * 1200 + x) * 4 + 3)]); }, path.join(workspace, 'sales.png')); expect(corners).toEqual([[255, 255, 255], [255, 255, 255], [255, 255, 255]]);
+    expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toBe('Copied by Hearth');
+    const shotOf = fake.requests.at(-1).messages.filter((m: any) => m.images?.length); expect(shotOf.length).toBeGreaterThanOrEqual(2);
+  } finally {
+    await app.evaluate(({ clipboard }, t) => clipboard.writeText(t), before); fs.rmSync(path.join(dataDir, 'screens'), { recursive: true, force: true });
+  }
 });
 
 it('encrypts secrets of MCP servers, and takes none where that is impossible', async () => {
@@ -52,6 +68,18 @@ it('offers the picture generator with its size, and downloads nothing before the
   const show = (status: object) => app.evaluate(({ BrowserWindow }, s) => BrowserWindow.getAllWindows()[0].webContents.send('event', { type: 'pictures', status: s }), { state: 'missing', what: '', completed: 0, total: 0, size: 0, error: '', ...status });
   await show({ state: 'installing', what: 'Downloading the picture model', completed: 3e9, total: 6.7e9 }); await box.getByText(/Downloading the picture model, /).waitFor(); await box.getByRole('button', { name: 'Cancel' }).waitFor(); await shot('d6-generator-loading');
   await show({ state: 'ready' }); await box.getByRole('button', { name: 'Make a test picture' }).waitFor(); await shot('d7-generator-ready'); await box.getByRole('button', { name: 'Remove' }).click(); await page.getByRole('button', { name: 'Keep it' }).click(); await show({ size: 6.7e9, error: 'There is not enough space.' }); await box.getByRole('alert').waitFor(); await page.keyboard.press('Escape');
+});
+
+it('offers the built-in speech recognition with its size, and downloads nothing before the click', async () => {
+  await page.keyboard.press('Control+,'); await page.locator('.tabs').getByRole('button', { name: 'Pictures and speech' }).click();
+  const box = page.getByRole('region', { name: 'Speech recognition' }); await box.getByRole('button', { name: /^Download \(\d{3} MB\)$/ }).waitFor(); await box.scrollIntoViewIfNeeded(); await page.waitForTimeout(300); await shot('d8-speech'); expect(fs.existsSync(path.join(dataDir, 'runtime', 'speech'))).toBe(false);
+  await page.getByText('Another speech program').waitFor(); await page.keyboard.press('Escape');
+});
+
+it('lists what is scheduled, removes it, and shows reminders', async () => {
+  await page.keyboard.press('Control+,'); await page.locator('.tabs').getByRole('button', { name: 'Scheduled' }).click(); await page.getByText('Reminder every day at 17:00: Call the bakery').waitFor(); await page.waitForTimeout(300); await shot('d9-scheduled');
+  await page.getByRole('button', { name: 'Remove schedule' }).click(); await page.getByText('Nothing is scheduled.').waitFor(); await page.keyboard.press('Escape');
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.send('event', { type: 'reminder', text: 'Water the tomatoes', conversationId: null })); await page.getByText('Reminder: Water the tomatoes').waitFor(); await shot('d10-reminder');
 });
 
 it('opens the Ko-fi page from the support button, which can be switched off', async () => {

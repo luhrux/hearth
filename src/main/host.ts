@@ -35,7 +35,7 @@ async function svgToPng(svg: string, width: number, height: number): Promise<Buf
   const w = new BrowserWindow({ show: false, width, height, useContentSize: true, webPreferences: { offscreen: true, partition: 'hearth-pdf', sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: false, webviewTag: false } });
   w.webContents.session.webRequest.onBeforeRequest((d, done) => done({ cancel: !/^data:/.test(d.url) })); w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   try {
-    await w.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><html><body style="margin:0;background:#fff">${svg}</body></html>`)}`); await new Promise((r) => setTimeout(r, 150));
+    await w.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><html><head><style>html,body{margin:0;overflow:hidden;background:#fff}svg{display:block}</style></head><body>${svg}</body></html>`)}`); await new Promise((r) => setTimeout(r, 150));
     return (await w.webContents.capturePage({ x: 0, y: 0, width, height })).toPNG();
   } finally { w.destroy(); }
 }

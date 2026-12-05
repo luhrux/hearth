@@ -66,9 +66,15 @@ Close games and video programs before you use a large model. If answers become v
 
 ## Documents
 
-The assistant can read Word, Excel, PowerPoint, PDF, CSV, text and code files. It can create Word, Excel and PDF files, and change single places in Word and Excel files while everything else, such as formats and other sheets, stays as it is.
+The assistant can read Word, Excel, PowerPoint, PDF, CSV, text and code files. It can create Word, Excel, PowerPoint and PDF files, and change single places in Word and Excel files while everything else, such as formats and other sheets, stays as it is.
 
-Scanned pages without text cannot be read yet. Old `.doc` and `.xls` files have to be saved in the newer format first.
+**Presentations.** Ask for slides about a topic. Each heading becomes a slide, and a first heading with one short line under it becomes the title slide. Bullet points, numbered lists, pictures, tables and links are kept. A slide with too much text continues on the next one, so the letters stay readable.
+
+**Charts.** Ask for a bar, line or pie chart from numbers or a table. It is saved as a PNG picture and can be put into documents and presentations.
+
+**Scanned pages and photos of text.** The assistant reads them with the text recognition of your system: on Windows it is built in, on Linux install Tesseract first (`sudo apt install tesseract-ocr`). It works best with clear, straight pages.
+
+Old `.doc` and `.xls` files have to be saved in the newer format first.
 
 ## Pictures and speech
 
@@ -78,10 +84,21 @@ Find these under Settings, Pictures and speech.
 | --- | --- |
 | Look at pictures, screenshots and websites | A model that can see. The Library marks them with Pictures. |
 | Read answers aloud | Nothing. The voices of the system are used. Linux needs Speech Dispatcher. |
-| Dictate, and write down recordings | A speech program on this computer, such as the server of [whisper.cpp](https://github.com/ggml-org/whisper.cpp) |
+| Dictate, and write down recordings | The built-in speech recognition, a download of about 200 MB. You can also connect a speech program you run yourself, such as the server of [whisper.cpp](https://github.com/ggml-org/whisper.cpp) |
 | Create pictures | The built-in picture generator, a download of about 6.7 GB. You can also connect a picture program you run yourself, such as Stable Diffusion WebUI Forge started with `--api` |
 
-Buttons and tools for the last two appear only after you entered an address. Hearth does not install these programs and refuses addresses on the internet.
+Nothing is downloaded before you click, and the size is shown first. The microphone and the tools for recordings and pictures appear only when one of these is installed or set up. Programs of your own can only have addresses on this computer.
+
+The built-in speech recognition reads WAV, MP3, OGG and FLAC, and finds the language by itself. For other formats such as M4A, convert the recording first, for example with ffmpeg.
+
+## Your computer
+
+- **Clipboard.** Ask the assistant to copy a result, and paste it wherever you like. It can also read what you copied, after asking. Passwords and keys it recognizes are hidden from the model.
+- **Your screen.** A model that can see can look at your screen after asking, for example to find an error message. Close what is private first. The picture stays in Hearth's own folder.
+- **Reminders and scheduled tasks.** "Remind me at 17:00 to call the bakery" shows a message at that time. A task such as "every weekday at 8:00, sum up the new files in my inbox folder" is carried out by the assistant in the conversation where you set it up, with the permissions of that conversation. Hearth asks before it sets one up. Settings, Scheduled shows all of them and removes them.
+
+  They only happen while Hearth is open. A reminder you missed is shown when Hearth starts. A task that is more than 12 hours late is skipped, and you are told.
+- **When a task is finished**, a message of the system tells you, while Hearth is not in front. Switch it off under Settings, General.
 
 ## Projects
 

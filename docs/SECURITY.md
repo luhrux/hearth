@@ -25,6 +25,14 @@ A command that cannot be checked is not run.
 
 **The picture generator** is only downloaded after a click. The addresses, sizes and checksums of its files are fixed in Hearth, and a file that differs is deleted. It runs only while it makes a picture and opens no network port. Descriptions are passed to it as a file and are not stored inside the pictures.
 
+**The speech recognition** follows the same rules as the picture generator: a download only after a click, fixed addresses, sizes and checksums, and nothing kept that differs. Recordings are written to a temporary folder for it and deleted afterwards.
+
+**Text recognition** uses what the system has: the OCR of Windows, or Tesseract on Linux. File names reach them through the environment, never inside a command. Pages of scanned PDFs are written to Hearth's own folder for a moment and deleted afterwards.
+
+**The clipboard and the screen** are only read after asking, unless you chose full autonomy. Passwords and keys that Hearth recognizes are hidden from the model, but not every secret can be recognized. Screenshots stay in Hearth's own folder.
+
+**Scheduled tasks** are set up only after asking, and Settings, Scheduled shows every one of them. A task runs with the permissions of its conversation, so in "Ask first" it still asks before anything risky, and waits until you answer.
+
 **Other programs on this computer.** A second model server, a speech service and a picture service can only be addresses on this computer. Redirects to other places are not followed.
 
 **Downloads.** Ollama comes from its official release and is checked against the published checksum. Models come from the official Ollama registry, and Ollama checks each part. Nothing is downloaded without your choice.

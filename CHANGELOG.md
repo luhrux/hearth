@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.6.0
+
+Eight new skills. Everything runs on your computer.
+
+- **Built-in speech recognition.** Add it under Settings, Pictures and speech: about 200 MB with whisper.cpp and the Whisper "small" model, downloaded only after a click. Then dictate with the microphone below the message field, or let the assistant write down WAV, MP3, OGG and FLAC files. It finds the language by itself and runs on the processor. On a Ryzen 9 5900X a short sentence took 3 to 7 seconds, the first one the longest.
+- **Presentations.** The assistant creates PowerPoint files (.pptx) from its notes: a title slide, bullet points, numbered lists, pictures, tables and links. Slides with too much text continue on the next one. The files pass Microsoft's Open XML checker and open in LibreOffice.
+- **Charts.** Bar, line and pie charts as PNG pictures (or SVG), with colors that people who see red and green alike can tell apart. They can go straight into documents and presentations.
+- **Reading text in pictures and scanned PDFs (OCR).** Photos of letters, receipts, screenshots and scanned pages. Windows uses its own text recognition, so nothing is downloaded. On Linux it needs Tesseract (`sudo apt install tesseract-ocr`).
+- **Reminders and scheduled tasks.** "Remind me at 17:00 to call the bakery", or "every weekday at 8:00, sum up the new files in my inbox folder". Hearth asks before it sets one up, and Settings, Scheduled lists them and removes them. They only happen while Hearth is open.
+- **The clipboard.** The assistant can copy a result for you, and read what you copied after asking. Passwords and keys it recognizes are hidden from the model.
+- **Looking at your screen.** After asking, for models that can see, for example to find an error message.
+- **A notice when a task is finished**, while Hearth is not in front, with the beginning of the answer. It can be switched off under Settings, General.
+
 ## 0.5.3
 
 - **Full autonomy**, a new mode next to "Work freely". The assistant does everything by itself: it asks no questions and has no limit for steps or time. Changing the files of the system or of Hearth, formatting drives, switching off protection and typing passwords into websites stay forbidden. Hearth asks once before the mode is switched on, and the activity log shows what was allowed.

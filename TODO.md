@@ -5,8 +5,10 @@ What is missing, limited or untested. Everything described in the [user guide](d
 ## Not built
 
 - **macOS.** Its hardware can be read, and many rules for Linux fit, but there is no package and nobody has tried it.
-- **Reading scanned pages** that contain no text
-- **Built-in speech models.** Hearth uses a speech program you run yourself. Pictures have a built-in generator.
+- **Built-in speech recognition on a graphics card, on a Mac and on ARM computers.** It runs on the processor, because the builds for graphics cards are about 700 MB.
+- **Scheduled tasks while Hearth is closed.** They only run while it is open.
+- **Reading text in pictures on Linux without Tesseract.** Windows has its own text recognition.
+- **Charts other than bar, line and pie.**
 - **The picture generator on a Mac, on ARM computers and on Linux systems older than about Ubuntu 26.04.** Its program is not made for them.
 - **Other icon packs.** Size and line width of the icons can be changed.
 - **Spoken conversation** that listens all the time. You can dictate a message and have an answer read aloud.
@@ -27,8 +29,9 @@ What is missing, limited or untested. Everything described in the [user guide](d
 
 - **Linux on a real computer.** See [Development](docs/DEVELOPMENT.md#linux) for what is checked.
 - Windows 10, ARM computers, graphics cards from AMD and Intel, several cards, and computers without one. There are tests with simulated hardware only.
-- Real speech and picture programs. The tests use small programs that answer in the same way.
-- Opening created files in Microsoft Office. Two independent libraries read them correctly.
+- Opening created files in Microsoft Office itself. Word, Excel and PowerPoint files pass Microsoft's Open XML checker, and LibreOffice opens them, but PowerPoint was not available for a test.
+- Text recognition of scans whose pictures are stored as JBIG2 or CCITT. They are read by the PDF library, but only pictures made by the tests were tried.
+- The screenshot on Linux with Wayland. It was tried on Windows.
 - The options of `scripts\uninstall.ps1` that also delete models, the runtime or your data
 - What `scripts\update.ps1` does when a test fails, and updating Ollama or the model with it
 - Very long conversations with the real model. Shortening old messages is tested with a scripted model.
@@ -36,5 +39,4 @@ What is missing, limited or untested. Everything described in the [user guide](d
 ## Next
 
 1. Measured speeds from other graphics cards
-2. Reading scanned pages
-3. Reports from Linux computers
+2. Reports from Linux computers
