@@ -148,6 +148,8 @@ function Questions({ r }: { r: QuestionRequest }) {
 }
 
 const PAINT = 'Make a picture of a cozy cabin in a snowy forest at night, with warm light in the windows.';
+/** The suggestions of the start page, by name. Each can be switched off in the settings. */
+export const IDEA_NAMES = ['Build something', 'Fix a project', 'Make a website', 'Research', 'Help me buy a fursuit', 'Make a picture'];
 const IDEAS = [['Build something', `Create a small ${SYSTEM} tool that shows my CPU and memory use in a clean window.`], ['Fix a project', 'Look at the project in my workspace, run its tests and fix what is broken.'], ['Make a website', 'Build a dark, modern portfolio website with React and TypeScript, and test it in the browser.'], ['Research', `Research how ${SYSTEM} handles HDR on external monitors and write a short report with sources.`], ['Help me buy a fursuit', 'Help me buy a fursuit. Ask me about my character, budget and country first, then find makers or finished suits that fit, and compare prices, waiting times, reviews and how to order safely. Do not order anything.']];
 
 /** Marks matches with the highlighting of the browser itself, so the text of the answers is never changed. */
@@ -188,6 +190,7 @@ export function Chat() {
   // A result of the search opens the conversation at that message.
   useEffect(() => { const e = s.jump && document.getElementById(`msg-${s.jump}`); if (!e) return; stick.current = false; e.scrollIntoView({ block: 'center' }); e.classList.add('hit-flash'); useStore.setState({ jump: null }); const t = setTimeout(() => e.classList.remove('hit-flash'), 1800); return () => clearTimeout(t); }, [s.jump, messages, shown]);
   useLayoutEffect(() => { const e = scroller.current; if (e && stick.current) e.scrollTop = e.scrollHeight; }, [messages, live, s.output, s.permissions, s.questions, s.problem, c?.id]);
+  const hidden = s.settings?.hiddenIdeas ?? [];
   const onScroll = () => { const e = scroller.current!; const far = e.scrollHeight - e.scrollTop - e.clientHeight; stick.current = far < 60; setAway(far > 300); };
   return (
     <main className="main">
@@ -196,8 +199,8 @@ export function Chat() {
       {!visible.length && !live ? (
         <div className="grow" style={{ minHeight: 0, overflowY: 'auto' }}><div className="welcome">
           <Logo size={42} /><h1>{s.settings?.userName ? `What shall we make, ${s.settings.userName}?` : 'What shall we make?'}</h1>
-          <div className="ideas">{IDEAS.map(([t, text]) => <button key={t} className="idea" onClick={() => window.dispatchEvent(new CustomEvent('idea', { detail: text }))}><b>{t}</b>{text}</button>)}
-            {s.settings?.imageUrl || s.pictures?.state === 'ready' ? <button className="idea" onClick={() => window.dispatchEvent(new CustomEvent('idea', { detail: PAINT }))}><b>Make a picture</b>{PAINT}</button>
+          <div className="ideas">{IDEAS.filter(([t]) => !hidden.includes(t)).map(([t, text]) => <button key={t} className="idea" onClick={() => window.dispatchEvent(new CustomEvent('idea', { detail: text }))}><b>{t}</b>{text}</button>)}
+            {hidden.includes('Make a picture') ? null : s.settings?.imageUrl || s.pictures?.state === 'ready' ? <button className="idea" onClick={() => window.dispatchEvent(new CustomEvent('idea', { detail: PAINT }))}><b>Make a picture</b>{PAINT}</button>
               : s.pictures && s.pictures.state !== 'unsupported' && <button className="idea" onClick={() => useStore.setState({ settingsTab: 'media' })}><b>Make a picture</b>{s.pictures.state === 'installing' ? 'The picture generator is being downloaded.' : 'Add the picture generator first. You can see its size before anything is downloaded.'}</button>}</div>
         </div></div>
       ) : (

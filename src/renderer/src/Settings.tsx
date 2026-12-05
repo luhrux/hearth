@@ -6,6 +6,7 @@ import { COMMANDS, keyOf, pressed } from './commands';
 import { useLook } from './look';
 import { CATEGORY, MemoryDialog } from './Project';
 import { attempt, refreshList, saveSettings, showModels, toast, useStore } from './store';
+import { IDEA_NAMES } from './Chat';
 import { Pictures } from './Pictures';
 import { ToolRules } from './ToolRules';
 import { Updates } from './Updates';
@@ -21,6 +22,7 @@ function General() {
     <Text id="in" area label="Instructions for every conversation" value={s.instructions} placeholder="For example: answer in German, prefer Python, keep code simple." onSave={(v) => void saveSettings({ instructions: v })} />
     <div className="field"><label htmlFor="wr">Default workspace</label><div className="row"><input id="wr" readOnly value={s.workspaceRoot} /><button className="btn" onClick={async () => { const d = await native.pickFolder('Choose the workspace'); if (d) await saveSettings({ workspaceRoot: d }); }}>Choose</button></div><p className="small faint">Used for new conversations without a project.</p></div>
     <div className="field"><span className="label">Hearth opens with</span><Segments label="Hearth opens with" value={s.startWith} options={{ new: 'A new conversation', last: 'The last conversation' }} onChange={(startWith) => void saveSettings({ startWith })} /></div>
+    <section className="col" aria-label="Suggestions on the start page"><h3>Suggestions on the start page</h3>{IDEA_NAMES.map((n) => <Toggle key={n} label={n} value={!s.hiddenIdeas.includes(n)} onChange={(v) => void saveSettings({ hiddenIdeas: v ? s.hiddenIdeas.filter((x) => x !== n) : [...s.hiddenIdeas, n] })} />)}</section>
     <Toggle label="Load the model when Hearth opens" hint="The first answer then starts sooner. The model takes up memory from the beginning." value={s.preloadModel} onChange={(v) => void saveSettings({ preloadModel: v })} />
     <Toggle label={`Open Hearth when you sign in${WINDOWS ? " to Windows" : ""}`} value={s.openAtLogin} onChange={(v) => void saveSettings({ openAtLogin: v })} />
     <div className="line"><div><b style={{ fontWeight: 550 }}>Appearance</b><p className="small dim">Themes, colors, fonts, layout and wallpaper.</p></div><button className="btn small" onClick={() => { useStore.setState({ settingsTab: null }); useLook.setState({ studio: true }); }}>Change the appearance</button></div>

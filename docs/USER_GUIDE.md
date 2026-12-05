@@ -140,6 +140,8 @@ When there is a new version, "Update to ..." appears at the bottom of the sideba
 
 Keep models and projects outside the folder Hearth is installed in.
 
+The suggestions on the start page can be switched off one by one under Settings, General.
+
 Switch off "Look for updates by itself" if Hearth should never ask GitHub on its own. "Check for updates" still works.
 
 ## When something is wrong

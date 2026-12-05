@@ -54,6 +54,13 @@ it('offers the picture generator with its size, and downloads nothing before the
   await show({ state: 'ready' }); await box.getByRole('button', { name: 'Make a test picture' }).waitFor(); await shot('d7-generator-ready'); await box.getByRole('button', { name: 'Remove' }).click(); await page.getByRole('button', { name: 'Keep it' }).click(); await show({ size: 6.7e9, error: 'There is not enough space.' }); await box.getByRole('alert').waitFor(); await page.keyboard.press('Escape');
 });
 
+it('can hide suggestions of the start page', async () => {
+  await page.keyboard.press('Control+,'); const box = page.getByRole('region', { name: 'Suggestions on the start page' }); await box.scrollIntoViewIfNeeded(); await shot('d8-suggestions');
+  for (const n of ['Help me buy a fursuit', 'Make a picture']) await box.locator('label', { hasText: n }).locator('input').uncheck(); await page.keyboard.press('Escape');
+  await page.locator('.idea', { hasText: 'Build something' }).waitFor(); for (const n of ['Help me buy a fursuit', 'Make a picture']) expect(await page.locator('.idea', { hasText: n }).count()).toBe(0); await shot('d9-fewer-ideas');
+  await page.keyboard.press('Control+,'); await box.locator('label', { hasText: 'Help me buy a fursuit' }).locator('input').check(); await page.keyboard.press('Escape'); await page.locator('.idea', { hasText: 'Help me buy a fursuit' }).waitFor();
+});
+
 it('has settings for voices and local services', async () => {
   await page.keyboard.press('Control+,'); await page.locator('.tabs').getByRole('button', { name: 'Pictures and speech' }).click(); await page.waitForTimeout(400); await shot('d3-media'); await page.getByRole('button', { name: 'Try it' }).first().click(); await page.getByText('The speech service works').waitFor();
   const address = page.getByLabel('Address of a speech service'); await address.fill('https://speech.example.com'); await address.blur(); await page.getByText('only use programs on this computer').waitFor(); await address.fill(''); await address.blur(); await page.keyboard.press('Escape'); await page.getByRole('button', { name: 'Dictate' }).waitFor({ state: 'detached' });

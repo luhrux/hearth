@@ -13,7 +13,7 @@ export const defaults = (dataDir: string): Settings => ({
   ollamaUrl: 'http://127.0.0.1:11500', ollamaExe: ollamaIn(path.join(dataDir, 'runtime', 'ollama')), modelsDir: path.join(dataDir, 'models'),
   browsersDir: path.join(dataDir, 'runtime', 'browsers'), keepAliveMin: 10,
   serverUrl: '', topK: 0, hardware: { gpuMemoryGb: 0, ramGb: 0, cpuOnly: false }, integratedGpu: false, gpuLayers: -1, spreadGpus: false,
-  toolRules: {}, shortcuts: {}, startWith: 'new', openAtLogin: false, preloadModel: false, checkUpdates: true,
+  toolRules: {}, shortcuts: {}, startWith: 'new', hiddenIdeas: [], openAtLogin: false, preloadModel: false, checkUpdates: true,
   imageUrl: '', imageApi: 'openai', imageModel: '', speechUrl: '', speechModel: '', voice: '', voiceRate: 1,
 });
 
@@ -43,6 +43,7 @@ export class SettingsStore {
     if (clean.hardware) { const h = clean.hardware; const gb = (v: unknown, max: number) => Math.min(max, Math.max(0, Number(v) || 0)); clean.hardware = { gpuMemoryGb: gb(h.gpuMemoryGb, 1024), ramGb: gb(h.ramGb, 8192), cpuOnly: h.cpuOnly === true }; }
     if (clean.toolRules) clean.toolRules = cleanRules(clean.toolRules);
     if (clean.shortcuts) clean.shortcuts = Object.fromEntries(Object.entries(clean.shortcuts).filter(([k, v]) => /^[\w-]{1,40}$/.test(k) && typeof v === 'string' && v.length < 40).slice(0, 100));
+    if (clean.hiddenIdeas) clean.hiddenIdeas = Array.isArray(clean.hiddenIdeas) ? [...new Set(clean.hiddenIdeas.filter((x) => typeof x === 'string' && x.length < 60))].slice(0, 50) : [];
     if (clean.startWith && !['new', 'last'].includes(clean.startWith)) delete clean.startWith;
     if (clean.mode && !['ask', 'auto', 'readonly'].includes(clean.mode)) delete clean.mode;
     if (clean.extraFolders && !(Array.isArray(clean.extraFolders) && clean.extraFolders.every((x) => typeof x === 'string'))) delete clean.extraFolders;

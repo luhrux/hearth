@@ -59,7 +59,7 @@ export interface Settings {
   toolRules: Record<string, ToolRule>;
   /** Own keys for commands of the interface. An empty text means no key. */
   shortcuts: Record<string, string>;
-  startWith: 'new' | 'last'; openAtLogin: boolean; preloadModel: boolean; checkUpdates: boolean;
+  startWith: 'new' | 'last'; /** Names of the suggestions the start page does not show. */ hiddenIdeas: string[]; openAtLogin: boolean; preloadModel: boolean; checkUpdates: boolean;
   /** Programs on this computer that make pictures and write down speech. Empty means there is none. */
   imageUrl: string; imageApi: 'openai' | 'webui'; imageModel: string; speechUrl: string; speechModel: string;
   /** Name of a voice of the system for reading aloud, and its speed. */
