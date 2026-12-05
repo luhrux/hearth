@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import type { AppEvent } from '@shared/types';
 import { Engine } from '../../src/backend/engine';
 
@@ -51,3 +52,29 @@ export async function setup(replies: Reply[], settings: object = {}) {
 /** The same thing in the shell of this system. */
 export const sh = (powershell: string, bash: string) => (process.platform === 'win32' ? powershell : bash);
 export const call = (name: string, args: unknown) => ({ tool_calls: [{ name, arguments: args }] });
+
+/** A PNG of a size, in one gray. */
+export function grayPng(w: number, h: number): Buffer {
+  const crc = (b: Buffer) => { let c = ~0; for (const x of b) { c ^= x; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1)); } return ~c >>> 0; };
+  const chunk = (t: string, d: Buffer) => { const b = Buffer.concat([Buffer.from(t), d]); const out = Buffer.alloc(b.length + 8); out.writeUInt32BE(d.length, 0); b.copy(out, 4); out.writeUInt32BE(crc(b), b.length + 4); return out; };
+  const head = Buffer.alloc(13); head.writeUInt32BE(w, 0); head.writeUInt32BE(h, 4); head[8] = 8; head[9] = 2;
+  const raw = Buffer.alloc((w * 3 + 1) * h, 200); for (let y = 0; y < h; y++) raw[y * (w * 3 + 1)] = 0;
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', head), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+}
+
+/** A PDF whose pages are RGB PNG pictures, like a scan. PDF reads the data of PNG files directly with a predictor. */
+export function scannedPdf(pngs: Buffer[]): Buffer {
+  const objs: Buffer[] = []; const add = (b: Buffer | string) => { objs.push(Buffer.isBuffer(b) ? b : Buffer.from(b, 'latin1')); return objs.length; };
+  const pages: number[] = []; const kids: string[] = []; add(''); add('');
+  for (const png of pngs) {
+    const w = png.readUInt32BE(16); const h = png.readUInt32BE(20); const idat: Buffer[] = []; for (let i = 8; i < png.length;) { const n = png.readUInt32BE(i); if (png.toString('latin1', i + 4, i + 8) === 'IDAT') idat.push(png.subarray(i + 8, i + 8 + n)); i += n + 12; }
+    const data = Buffer.concat(idat); const im = add(Buffer.concat([Buffer.from(`<< /Type /XObject /Subtype /Image /Width ${w} /Height ${h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /DecodeParms << /Predictor 15 /Colors 3 /BitsPerComponent 8 /Columns ${w} >> /Length ${data.length} >>\nstream\n`, 'latin1'), data, Buffer.from('\nendstream', 'latin1')]));
+    const draw = `q ${w} 0 0 ${h} 0 0 cm /Im0 Do Q`; const c = add(`<< /Length ${draw.length} >>\nstream\n${draw}\nendstream`);
+    pages.push(add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w} ${h}] /Resources << /XObject << /Im0 ${im} 0 R >> >> /Contents ${c} 0 R >>`)); kids.push(`${pages.at(-1)} 0 R`);
+  }
+  objs[0] = Buffer.from('<< /Type /Catalog /Pages 2 0 R >>'); objs[1] = Buffer.from(`<< /Type /Pages /Kids [${kids.join(' ')}] /Count ${pages.length} >>`);
+  const parts: Buffer[] = [Buffer.from('%PDF-1.4\n')]; const at: number[] = []; let size = parts[0].length;
+  objs.forEach((o, i) => { const b = Buffer.concat([Buffer.from(`${i + 1} 0 obj\n`), o, Buffer.from('\nendobj\n')]); at.push(size); size += b.length; parts.push(b); });
+  parts.push(Buffer.from(`xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${at.map((x) => `${String(x).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${size}\n%%EOF\n`));
+  return Buffer.concat(parts);
+}

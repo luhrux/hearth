@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { ocr } from '../backend/services/ocr';
 import { app, BrowserWindow, clipboard, desktopCapturer, nativeImage, safeStorage, screen } from 'electron';
 import type { Host } from '../backend/tools/types';
 
@@ -43,4 +44,4 @@ async function svgToPng(svg: string, width: number, height: number): Promise<Buf
 const encrypts = () => safeStorage.isEncryptionAvailable() && (process.platform !== 'linux' || !/^(basic_text|unknown)$/.test(safeStorage.getSelectedStorageBackend()));
 
 /** Only called once the app is ready, because nothing can be encrypted before that. */
-export const host = (): Host => ({ pdf, shrink, screenshot, svgToPng, clipboard: { read: () => clipboard.readText(), write: (t) => clipboard.writeText(t) }, ...(encrypts() ? { seal: (t: string) => safeStorage.encryptString(t).toString('base64'), unseal: (t: string) => safeStorage.decryptString(Buffer.from(t, 'base64')) } : { noSeal: process.platform === 'linux' ? 'Environment variables often hold keys, and this computer has no password store to protect them. Install GNOME Keyring or KWallet and start Hearth again.' : 'Environment variables often hold keys, and this computer cannot encrypt them.' }) });
+export const host = (): Host => ({ pdf, shrink, screenshot, svgToPng, ocr, clipboard: { read: () => clipboard.readText(), write: (t) => clipboard.writeText(t) }, ...(encrypts() ? { seal: (t: string) => safeStorage.encryptString(t).toString('base64'), unseal: (t: string) => safeStorage.decryptString(Buffer.from(t, 'base64')) } : { noSeal: process.platform === 'linux' ? 'Environment variables often hold keys, and this computer has no password store to protect them. Install GNOME Keyring or KWallet and start Hearth again.' : 'Environment variables often hold keys, and this computer cannot encrypt them.' }) });

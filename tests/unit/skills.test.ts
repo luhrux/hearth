@@ -6,7 +6,7 @@ import type { AppEvent } from '@shared/types';
 import { readSlides } from '../../src/backend/documents/read';
 import { Engine } from '../../src/backend/engine';
 import type { Host } from '../../src/backend/tools/types';
-import { call, fakeOllama, tmp, type Reply } from './helpers';
+import { call, fakeOllama, grayPng, scannedPdf, tmp, type Reply } from './helpers';
 
 export const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAIAAAA2iEnWAAAAFElEQVR4nGP8z8DAwMDAxAADCBYAFAkBBYtWW/cAAAAASUVORK5CYII=', 'base64');
 const closers: (() => Promise<unknown>)[] = [];
@@ -51,6 +51,19 @@ describe('Presentations', () => {
     const t = await engine([call('create_document', { path: 'talk.pptx', content: '# Talk\nBy me\n\n## Numbers\n![chart](chart.png)\n- Up 20%' }), { content: 'Done.' }]);
     fs.writeFileSync(path.join(t.ws, 'chart.png'), PNG); await t.say('Make slides'); const r = t.results();
     expect(r[0].meta.ok).toBe(true); expect(r[0].content).toContain('2 slides'); expect(readSlides(fs.readFileSync(path.join(t.ws, 'talk.pptx')))).toEqual(['Talk\nBy me', 'Numbers\nUp 20%']);
+  });
+});
+
+describe('Reading text in pictures', () => {
+  it('reads pictures and the scanned pages of a PDF, and points to it from read_document', async () => {
+    const seen: string[][] = []; const host: Host = { ocr: async (files) => { seen.push(files.map((f) => `${path.basename(f)} ${fs.readFileSync(f).readUInt32BE(16)}`)); return files.map((_, i) => (i === 1 ? { error: 'broken' } : { text: `Text ${i + 1}` })); } };
+    const t = await engine([call('read_text_in_image', { path: 'letter.png' }), call('read_document', { path: 'scan.pdf' }), call('read_text_in_image', { path: 'scan.pdf' }), call('read_text_in_image', { path: 'notes.txt' }), { content: 'Done.' }], { host });
+    fs.writeFileSync(path.join(t.ws, 'letter.png'), grayPng(300, 200)); fs.writeFileSync(path.join(t.ws, 'scan.pdf'), scannedPdf([grayPng(400, 500), grayPng(410, 500), grayPng(420, 500)])); fs.writeFileSync(path.join(t.ws, 'notes.txt'), 'x');
+    await t.say('Read'); const r = t.results(); expect(r.map((m) => m.meta.ok)).toEqual([true, false, true, false]);
+    expect(r[0].content).toBe('Text 1'); expect(r[1].content).toContain('read_text_in_image'); expect(seen[1]).toEqual(['1.png 400', '2.png 410', '3.png 420']);
+    expect(r[2].content).toContain('--- page 1 ---\nText 1'); expect(r[2].content).toContain('could not be read: broken'); expect(r[2].content).toContain('--- page 3 ---\nText 3');
+    expect(fs.readdirSync(path.join(t.dataDir, 'ocr'))).toEqual([]);
+    const none = await engine([{ content: 'Hi.' }]); await none.say('Hi'); expect(none.tools()).not.toContain('read_text_in_image');
   });
 });
 

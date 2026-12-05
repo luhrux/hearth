@@ -22,6 +22,8 @@ export interface Host {
   clipboard?: { read: () => Promise<string> | string; write: (text: string) => unknown };
   /** A PNG of the main screen. */
   screenshot?: () => Promise<Buffer>;
+  /** Reads the text in pictures, on this computer. */
+  ocr?: (files: string[], signal?: AbortSignal) => Promise<({ text: string } | { error: string })[]>;
   /** Draws an SVG picture as PNG. */
   svgToPng?: (svg: string, width: number, height: number) => Promise<Buffer>;
 }

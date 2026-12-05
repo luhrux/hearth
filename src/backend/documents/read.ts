@@ -9,7 +9,7 @@ export async function readDocument(bytes: Buffer, name: string): Promise<Documen
   switch (path.extname(name).toLowerCase()) {
     case '.pdf': {
       const { extractText, getDocumentProxy } = await import('unpdf'); const { text: pages } = await extractText(await getDocumentProxy(new Uint8Array(bytes)), { mergePages: false });
-      if (!pages.join('').trim()) throw new Error('This PDF has no text. It is probably a scan, and reading scans is not supported.'); return { unit: 'page', pages };
+      if (!pages.join('').trim()) throw new Error('This PDF has no text. It is probably a scan.'); return { unit: 'page', pages };
     }
     case '.docx': case '.docm': return { unit: 'part', pages: parts(readWord(bytes)) };
     case '.xlsx': case '.xlsm': return { unit: 'sheet', pages: readExcel(bytes).map(sheetText) };

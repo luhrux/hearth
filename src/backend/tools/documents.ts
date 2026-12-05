@@ -1,8 +1,10 @@
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fold } from '../platform/os';
 import { chartOf, chartSvg, HEIGHT, WIDTH } from '../documents/chart';
 import { editExcel, toExcel, type Cell } from '../documents/excel';
+import { scannedPages } from '../documents/scan';
 import { toSlides } from '../documents/slides';
 import { markdown, picture, pictureNames, toHtml, type Picture, type Pictures } from '../documents/markdown';
 import { DOCUMENTS, readDocument } from '../documents/read';
@@ -44,10 +46,12 @@ export const documentTools: Tool[] = [
     title: (a) => `Read ${a.path}`,
     run: async (a, ctx) => {
       const r = await load(ctx, a.path, 'read_document', 200 * 1048576); if (r.path === undefined) return fail(r.error);
-      const { unit, pages } = await readDocument(r.bytes, r.path); const from = Math.min(pages.length || 1, Math.max(1, Number(a.from_page) || 1)); let out = ''; let p = from; let cut = false;
+      const doc = await readDocument(r.bytes, r.path).catch((e: Error) => e); if (doc instanceof Error) return fail(`${doc.message}${/scan/.test(doc.message) ? (ctx.services.host.ocr ? ' Use read_text_in_image to read its pages.' : ' Reading scans needs the app.') : ''}`);
+      const { unit, pages } = doc; const from = Math.min(pages.length || 1, Math.max(1, Number(a.from_page) || 1)); let out = ''; let p = from; let cut = false;
       while (p <= pages.length && (p === from || out.length + pages[p - 1].length < 14000)) { cut = pages[p - 1].length > 16000; out += `\n--- ${unit} ${p} ---\n${cut ? pages[p - 1].slice(0, 16000) : pages[p - 1]}`; p++; }
       ctx.state.seen.set(key(r.path), { hash: '', range: 'document', callId: ctx.callId });
-      const more = cut ? `\n[This ${unit} is long and ends here. ${unit === 'sheet' ? 'For calculations over all rows use a script.' : ''}]` : ''; const many = pages.length === 1 ? unit : `${unit}s`;
+      const scanned = /\.pdf$/i.test(r.path) && pages.join('').replace(/\s/g, '').length < 20 * pages.length ? `\n[This PDF has almost no text: its pages are probably scanned pictures.${ctx.services.host.ocr ? ' Use read_text_in_image to read them.' : ''}]` : '';
+      const more = (cut ? `\n[This ${unit} is long and ends here. ${unit === 'sheet' ? 'For calculations over all rows use a script.' : ''}]` : '') + scanned; const many = pages.length === 1 ? unit : `${unit}s`;
       return ok(`${path.basename(r.path)}, ${pages.length} ${many}${redact(out)}${more}${p <= pages.length ? `\n[continue with from_page ${p}]` : ''}`, pages.length === 1 ? `1 ${unit}` : `${unit}s ${from}-${p - 1} of ${pages.length}`);
     },
   },
@@ -112,6 +116,28 @@ export const documentTools: Tool[] = [
     run: async (a, ctx) => {
       const r = await load(ctx, a.path, 'view_image', 15 * 1048576); if (r.path === undefined) return fail(r.error); if (!/\.(png|jpe?g|webp)$/i.test(r.path)) return fail('Only PNG, JPEG and WebP pictures can be looked at.');
       const p = picture(r.bytes); return { ...ok(`The picture ${path.basename(r.path)}${p ? ` (${p.width} x ${p.height})` : ''} follows.`, p ? `${p.width} x ${p.height}` : undefined), images: [r.path] };
+    },
+  },
+  {
+    name: 'read_text_in_image', description: 'Read the text in a picture or in a scanned PDF with OCR, on this computer. For photos of letters, receipts and forms, screenshots, and PDF files whose pages are pictures. More exact than looking at the picture for long text.', readOnly: true,
+    hidden: (_s, _c, x) => !x?.host.ocr,
+    parameters: { type: 'object', properties: { path: str('A PNG, JPEG, TIFF or BMP picture, or a PDF'), from_page: { type: 'integer', description: 'For a PDF: the first page, default 1. Up to 10 pages are read at a time.' } }, required: ['path'] },
+    title: (a) => `Read the text in ${a.path}`,
+    run: async (a, ctx) => {
+      const read = ctx.services.host.ocr; if (!read) return fail('Reading text in pictures is only possible inside the app.');
+      const r = await load(ctx, a.path, 'read_text_in_image', 100 * 1048576); if (r.path === undefined) return fail(r.error);
+      const pdf = /\.pdf$/i.test(r.path); if (!pdf && !/\.(png|jpe?g|tiff?|bmp)$/i.test(r.path)) return fail('Only PNG, JPEG, TIFF and BMP pictures and PDF files can be read.');
+      ctx.state.seen.set(key(r.path), { hash: '', range: 'document', callId: ctx.callId });
+      if (!pdf) { const [x] = await read([r.path], ctx.signal); if ('error' in x) return fail(`The text could not be read: ${x.error}`); return ok(x.text ? redact(clip(x.text, 30000)) : 'No text was found in this picture.', `${x.text.split('\n').filter(Boolean).length} lines`); }
+      // The pictures of the pages are written to Hearth's own folder for a moment, because the OCR of the system reads files.
+      const from = Math.max(1, Number(a.from_page) || 1); const scan = await scannedPages(r.bytes, from, 10).catch(() => null); if (!scan) return fail('This PDF could not be opened.');
+      if (!scan.pages.length) return fail(`The PDF has only ${scan.total} pages.`);
+      const dir = path.join(ctx.services.dataDir, 'ocr', randomUUID()); fs.mkdirSync(dir, { recursive: true });
+      try {
+        const files = scan.pages.filter((p) => p.png).map((p) => { const f = path.join(dir, `${p.page}.png`); fs.writeFileSync(f, p.png!); return f; }); const reads = files.length ? await read(files, ctx.signal) : []; let k = 0;
+        const out = scan.pages.map((p) => { if (!p.png) return `--- page ${p.page} ---\n(no scanned picture on this page; read_document shows its text)`; const x = reads[k++]; return `--- page ${p.page} ---\n${'error' in x ? `(could not be read: ${x.error})` : x.text || '(no text found)'}`; }).join('\n');
+        const last = scan.pages.at(-1)!.page; return ok(`${path.basename(r.path)}, ${scan.total} pages\n${redact(clip(out, 40000))}${last < scan.total ? `\n[continue with from_page ${last + 1}]` : ''}`, `pages ${from}-${last} of ${scan.total}`);
+      } finally { fs.rmSync(dir, { recursive: true, force: true }); }
     },
   },
   {
