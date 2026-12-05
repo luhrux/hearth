@@ -62,7 +62,7 @@ export class McpManager {
     const s = l.state; l.state = { ...s, status: 'connecting', error: '' }; this.publish();
     let stderr = '';
     try {
-      const client = new Client({ name: 'hearth', version: '0.5.2' });
+      const client = new Client({ name: 'hearth', version: '0.5.3' });
       const transport = s.transport === 'http' ? new StreamableHTTPClientTransport(new URL(s.url))
         : new StdioClientTransport({ command: s.command, args: s.args, env: { ...Object.fromEntries(Object.entries(safeEnv()).filter((e): e is [string, string] => typeof e[1] === 'string')), ...s.env }, stderr: 'pipe' });
       if (transport instanceof StdioClientTransport) transport.stderr?.on('data', (d) => { stderr = (stderr + d).slice(-1500); });

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.3
+
+- **Full autonomy**, a new mode next to "Work freely". The assistant does everything by itself: it asks no questions and has no limit for steps or time. Changing the files of the system or of Hearth, formatting drives, switching off protection and typing passwords into websites stay forbidden. Hearth asks once before the mode is switched on, and the activity log shows what was allowed.
+
 ## 0.5.2
 
 - **"Help me buy a fursuit" is now a button in the sidebar** that opens the Ko-fi page of the maker of Hearth, for anyone who wants to support it. Until now it was a suggestion that helped with buying a fursuit, which was a misunderstanding. The button can be switched off under Settings, General.
