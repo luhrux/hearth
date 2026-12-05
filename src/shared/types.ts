@@ -60,7 +60,7 @@ export interface Settings {
   toolRules: Record<string, ToolRule>;
   /** Own keys for commands of the interface. An empty text means no key. */
   shortcuts: Record<string, string>;
-  startWith: 'new' | 'last'; /** Names of the suggestions the start page does not show. */ hiddenIdeas: string[]; /** The button that opens the Ko-fi page of the maker. */ supportButton: boolean; openAtLogin: boolean; preloadModel: boolean; checkUpdates: boolean;
+  startWith: 'new' | 'last'; /** A message of the system when a task is finished and Hearth is not in front. */ notifyDone: boolean; /** Names of the suggestions the start page does not show. */ hiddenIdeas: string[]; /** The button that opens the Ko-fi page of the maker. */ supportButton: boolean; openAtLogin: boolean; preloadModel: boolean; checkUpdates: boolean;
   /** Programs on this computer that make pictures and write down speech. Empty means there is none. */
   imageUrl: string; imageApi: 'openai' | 'webui'; imageModel: string; speechUrl: string; speechModel: string;
   /** Name of a voice of the system for reading aloud, and its speed. */
@@ -118,7 +118,9 @@ export type AppEvent =
   | { type: 'update'; status: UpdateStatus }
   | { type: 'pictures'; status: PicturesStatus }
   | { type: 'benchmark'; progress: BenchProgress | null; result: BenchmarkResult | null; error: string }
-  | { type: 'error'; conversationId: string; message: string };
+  | { type: 'error'; conversationId: string; message: string }
+  /** A task has ended by itself, not because the user stopped it. */
+  | { type: 'done'; conversationId: string; title: string; text: string; ok: boolean };
 
 export interface ConversationView {
   conversation: Conversation; messages: Message[]; changes: FileChange[]; processes: ProcessInfo[];

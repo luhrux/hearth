@@ -18,6 +18,12 @@ export interface Host {
   seal?: (text: string) => string; unseal?: (sealed: string) => string;
   /** Why nothing can be encrypted on this computer. Secret values are then refused. */
   noSeal?: string;
+  /** The text clipboard of the system. */
+  clipboard?: { read: () => Promise<string> | string; write: (text: string) => unknown };
+  /** A PNG of the main screen. */
+  screenshot?: () => Promise<Buffer>;
+  /** Draws an SVG picture as PNG. */
+  svgToPng?: (svg: string, width: number, height: number) => Promise<Buffer>;
 }
 export interface Services {
   host: Host;
@@ -43,7 +49,7 @@ export interface Tool {
   name: string; description: string; parameters: JsonSchema;
   /** Short text for the interface, such as "Read src/app.ts". */
   title: (args: any) => string;
-  readOnly?: boolean; /** Only offered to models with this ability. */ needs?: 'vision'; /** `painter` tells whether the built-in picture generator is installed. */ hidden?: (s: Settings, c?: Conversation, painter?: boolean) => boolean;
+  readOnly?: boolean; /** Only offered to models with this ability. */ needs?: 'vision'; /** `painter` tells whether the built-in picture generator is installed, `host` what the app can do. */ hidden?: (s: Settings, c?: Conversation, x?: { painter: boolean; host: Host }) => boolean;
   run: (args: any, ctx: ToolContext) => Promise<ToolResult>;
 }
 export interface JsonSchema { type: string; properties?: Record<string, any>; required?: string[]; items?: any; enum?: string[]; description?: string; [k: string]: unknown }

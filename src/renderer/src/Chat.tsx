@@ -30,6 +30,9 @@ function label(c: ToolCall): string {
     case 'create_document': return `Created ${arg(c, 'path')}`;
     case 'edit_document': return `Changed ${arg(c, 'path')}`;
     case 'view_image': return `Looked at ${arg(c, 'path')}`;
+    case 'create_chart': return `Drew a chart: ${arg(c, 'title') || arg(c, 'path')}`;
+    case 'clipboard': return arg(c, 'action') === 'write' ? 'Copied text for you' : 'Read the clipboard';
+    case 'screenshot': return 'Looked at your screen';
     case 'generate_image': return `Made a picture: ${arg(c, 'prompt')}`;
     case 'transcribe_audio': return `Wrote down what is said in ${arg(c, 'path')}`;
     case 'update_plan': return 'Updated the plan';

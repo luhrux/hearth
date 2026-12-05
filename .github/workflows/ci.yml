@@ -50,6 +50,29 @@ jobs:
             release/Hearth-*.zip
           if-no-files-found: ignore
   # Downloads 6.7 GB and makes a small real picture on the processor, so it only runs when somebody asks for it.
+  # Office files made by Hearth, checked with Microsoft's validator and drawn by LibreOffice, so the pictures can be looked at.
+  office:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run live:office
+      - run: dotnet run --project tests/office-check -- logs/office
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libreoffice-impress libreoffice-writer poppler-utils
+      - name: Draw the slides
+        run: |
+          cd logs/office && soffice --headless --convert-to pdf sample.pptx && soffice --headless --convert-to pdf --outdir word sample.docx
+          pdftoppm -r 50 -png sample.pdf slide && ls -R
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: office
+          path: logs/office
   pictures:
     if: github.event_name == 'workflow_dispatch'
     strategy:

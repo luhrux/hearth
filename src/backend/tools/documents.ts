@@ -1,7 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fold } from '../platform/os';
+import { chartOf, chartSvg, HEIGHT, WIDTH } from '../documents/chart';
 import { editExcel, toExcel, type Cell } from '../documents/excel';
+import { toSlides } from '../documents/slides';
 import { markdown, picture, pictureNames, toHtml, type Picture, type Pictures } from '../documents/markdown';
 import { DOCUMENTS, readDocument } from '../documents/read';
 import { editWord, toWord } from '../documents/word';
@@ -50,16 +52,16 @@ export const documentTools: Tool[] = [
     },
   },
   {
-    name: 'create_document', description: 'Create a PDF (.pdf), Word (.docx) or Excel (.xlsx) file. For PDF and Word give content as Markdown with headings, lists, tables and pictures from the workspace. For Excel give sheets.',
+    name: 'create_document', description: 'Create a PDF (.pdf), Word (.docx), PowerPoint (.pptx) or Excel (.xlsx) file. For PDF, Word and PowerPoint give content as Markdown with headings, lists, tables and pictures from the workspace. In a presentation every # or ## heading, or a line of ---, starts a new slide; a # heading with one short line under it at the start becomes the title slide. Keep slides short: a heading and a few points. For Excel give sheets.',
     parameters: {
       type: 'object', required: ['path'], properties: {
-        path: str('File to create. The ending decides the kind.'), content: str('For .pdf and .docx: the whole text as Markdown'), title: str('Optional title in the file properties'),
+        path: str('File to create. The ending decides the kind.'), content: str('For .pdf, .docx and .pptx: the whole text as Markdown'), title: str('Optional title in the file properties'),
         sheets: { type: 'array', description: 'For .xlsx. Numbers as numbers, dates as 2026-01-31, formulas as text like "=SUM(B2:B9)".', items: { type: 'object', properties: { name: { type: 'string' }, rows: { type: 'array', description: 'Rows from top to bottom, the first one with the column names', items: { type: 'array', items: {} } } } } },
       },
     },
     title: (a) => `Create ${a.path}`,
     run: async (a, ctx) => {
-      const kind = ext(String(a.path ?? '')); if (!['.pdf', '.docx', '.xlsx'].includes(kind)) return fail('The path must end in .pdf, .docx or .xlsx. Use write_file for text files.');
+      const kind = ext(String(a.path ?? '')); if (!['.pdf', '.docx', '.pptx', '.xlsx'].includes(kind)) return fail('The path must end in .pdf, .docx, .pptx or .xlsx. Use write_file for text files.');
       const r = await access(ctx, a.path, 'write', 'create_document'); if (r.error !== undefined) return fail(r.error);
       if (unseen(ctx, r.path)) return fail(`${a.path} already exists and you have not read it. Read it first so nothing is lost, or choose another name.`);
       if (kind === '.xlsx') {
@@ -71,6 +73,7 @@ export const documentTools: Tool[] = [
       if (typeof a.content !== 'string' || !a.content.trim()) return fail('content is required: the text of the document as Markdown.');
       const { pics, missing } = await pictures(ctx, a.content, path.dirname(r.path)); const note = missing.length ? `These pictures were not found or cannot be used: ${missing.slice(0, 5).join(', ')}. Use PNG or JPEG files from the workspace.` : '';
       if (kind === '.docx') return store(ctx, r.path, toWord(a.content, pics, a.title), note);
+      if (kind === '.pptx') { const d = toSlides(a.content, pics, a.title); return store(ctx, r.path, d.bytes, `${d.slides} ${d.slides === 1 ? 'slide' : 'slides'}. ${note}`.trim()); }
       const { pdf } = ctx.services.host; if (!pdf) return fail('PDF files can only be made inside the app. Create a .docx file instead.');
       const bytes = await pdf(toHtml(a.content, pics, a.title)); const pages = await readDocument(bytes, 'x.pdf').then((d) => d.pages.length, () => 0); return store(ctx, r.path, bytes, `${pages ? `${pages} ${pages === 1 ? 'page' : 'pages'}. ` : ''}${note}`);
     },
@@ -112,7 +115,7 @@ export const documentTools: Tool[] = [
     },
   },
   {
-    name: 'generate_image', description: 'Create a picture from a description and save it as a file.', hidden: (s, _c, painter) => !s.imageUrl && !painter,
+    name: 'generate_image', description: 'Create a picture from a description and save it as a file.', hidden: (s, _c, x) => !s.imageUrl && !x?.painter,
     parameters: { type: 'object', required: ['prompt', 'path'], properties: { prompt: str('What the picture shows, in English, with style and light'), path: str('PNG file to save'), avoid: str('What must not be in it'), width: { type: 'integer', description: 'Default 1024' }, height: { type: 'integer', description: 'Default 1024' } } },
     title: (a) => `Create a picture: ${clip(String(a.prompt ?? ''), 80)}`,
     run: async (a, ctx) => {
@@ -121,6 +124,26 @@ export const documentTools: Tool[] = [
       const r = await access(ctx, own ? `${name.replace(/\.(png|jpe?g|webp)$/i, '')}.png` : /\.(png|jpe?g)$/i.test(name) ? name : `${name}.png`, 'write', 'generate_image'); if (r.error !== undefined) return fail(r.error);
       if (fs.existsSync(r.path) && !ctx.state.created.has(key(r.path))) return fail(`${a.path} already exists. Choose another name.`);
       const q = { prompt: String(a.prompt), avoid: a.avoid ? String(a.avoid) : undefined, width: a.width, height: a.height }; const bytes = own ? await ctx.services.pictures.make(q, ctx.signal, ctx.onOutput) : await makeImage(s, q, ctx.signal); const p = picture(bytes); const res = store(ctx, r.path, bytes, p ? `${p.width} x ${p.height}.` : ''); return { ...res, images: [r.path] };
+    },
+  },
+  {
+    name: 'create_chart', description: 'Draw a bar, line or pie chart from numbers and save it as a PNG picture (or SVG). The picture can then be put into documents and presentations with ![](chart.png).',
+    parameters: {
+      type: 'object', required: ['path', 'type', 'labels', 'series'], properties: {
+        path: str('File to save, ending in .png or .svg'), type: { type: 'string', enum: ['bar', 'line', 'pie'] }, title: str('Heading above the chart'),
+        labels: { type: 'array', items: { type: 'string' }, description: 'The names along the bottom, or the slices of a pie' },
+        series: { type: 'array', description: 'One or more rows of numbers, one number for each label. A pie uses only the first.', items: { type: 'object', required: ['values'], properties: { name: { type: 'string' }, values: { type: 'array', items: { type: 'number' } } } } },
+        x_label: str('Optional text under the bottom axis'), y_label: str('Optional text beside the side axis'),
+      },
+    },
+    title: (a) => `Draw a chart: ${a.title ?? a.path}`,
+    run: async (a, ctx) => {
+      const c = chartOf(a); if (typeof c === 'string') return fail(c); const name = String(a.path ?? '').trim(); if (!name) return fail('path is required.');
+      const svg = /\.svg$/i.test(name); const r = await access(ctx, svg || /\.png$/i.test(name) ? name : `${name}.png`, 'write', 'create_chart'); if (r.error !== undefined) return fail(r.error);
+      if (unseen(ctx, r.path)) return fail(`${a.path} already exists. Choose another name.`);
+      const drawing = chartSvg(c); if (svg) return store(ctx, r.path, Buffer.from(drawing), `${WIDTH} x ${HEIGHT}.`);
+      const { svgToPng } = ctx.services.host; if (!svgToPng) return fail('PNG charts can only be made inside the app. Use a path ending in .svg.');
+      return { ...store(ctx, r.path, await svgToPng(drawing, WIDTH, HEIGHT), `${WIDTH} x ${HEIGHT}. Put it into a document or presentation with ![](${path.basename(r.path)}).`), images: [r.path] };
     },
   },
   {

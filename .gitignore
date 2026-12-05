@@ -13,3 +13,5 @@
 *.db-shm
 *.db-wal
 .env*
+tests/office-check/bin/
+tests/office-check/obj/

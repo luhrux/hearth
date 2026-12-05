@@ -31,7 +31,7 @@ function notify(e: AppEvent) {
   const show = (title: string, body: string) => { const n = new Notification({ title, body }); n.on('click', () => { win?.show(); win?.focus(); }); n.show(); };
   if (e.type === 'permission') show('Hearth needs your approval', e.request.title);
   else if (e.type === 'question') show('Hearth has a question', e.request.questions[0].question);
-  else if (e.type === 'conversation' && e.conversation.status === 'idle') show('Hearth is finished', e.conversation.title);
+  else if (e.type === 'done' && engine.settings.get().notifyDone) show(e.ok ? `Finished: ${e.title}` : `Stopped: ${e.title}`, e.text || (e.ok ? 'The task is done.' : 'The task needs you to continue.'));
 }
 
 function createWindow() {

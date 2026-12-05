@@ -18,6 +18,7 @@
     "live": "vitest run --config vitest.live.config.ts agent",
     "live:runtime": "vitest run --config vitest.live.config.ts runtime",
     "live:pictures": "vitest run --config vitest.live.config.ts pictures",
+    "live:office": "vitest run --config vitest.live.config.ts office",
     "test:update": "vitest run --config vitest.live.config.ts update",
     "test:installed": "vitest run --config vitest.live.config.ts installed",
     "test:app": "vitest run --config vitest.app.config.ts",

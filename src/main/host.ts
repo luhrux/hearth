@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { app, BrowserWindow, nativeImage, safeStorage } from 'electron';
+import { app, BrowserWindow, clipboard, desktopCapturer, nativeImage, safeStorage, screen } from 'electron';
 import type { Host } from '../backend/tools/types';
 
 /** Prints a finished page to PDF in a hidden window that has no scripts, no network and no access to the app. */
@@ -22,8 +22,25 @@ function shrink(b: Buffer): Buffer {
   return i.resize({ width: Math.max(1, Math.round(width * k)), height: Math.max(1, Math.round(height * k)), quality: 'best' }).toJPEG(90);
 }
 
+/** The main screen in its real size. */
+async function screenshot(): Promise<Buffer> {
+  const d = screen.getPrimaryDisplay(); const size = { width: Math.round(d.size.width * d.scaleFactor), height: Math.round(d.size.height * d.scaleFactor) };
+  const all = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: size }); const s = all.find((x) => x.display_id === String(d.id)) ?? all[0];
+  if (!s || s.thumbnail.isEmpty()) throw new Error('The screen could not be captured.'); return s.thumbnail.toPNG();
+}
+
+/** Draws a picture in a hidden window without scripts or network, like the PDF files. */
+async function svgToPng(svg: string, width: number, height: number): Promise<Buffer> {
+  const w = new BrowserWindow({ show: false, width, height, useContentSize: true, webPreferences: { offscreen: true, partition: 'hearth-pdf', sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: false, webviewTag: false } });
+  w.webContents.session.webRequest.onBeforeRequest((d, done) => done({ cancel: !/^data:/.test(d.url) })); w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  try {
+    await w.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><html><body style="margin:0;background:#fff">${svg}</body></html>`)}`); await new Promise((r) => setTimeout(r, 150));
+    return (await w.webContents.capturePage({ x: 0, y: 0, width, height })).toPNG();
+  } finally { w.destroy(); }
+}
+
 /** Without a password store Electron falls back to a fixed key on Linux. That protects nothing, so it does not count. */
 const encrypts = () => safeStorage.isEncryptionAvailable() && (process.platform !== 'linux' || !/^(basic_text|unknown)$/.test(safeStorage.getSelectedStorageBackend()));
 
 /** Only called once the app is ready, because nothing can be encrypted before that. */
-export const host = (): Host => ({ pdf, shrink, ...(encrypts() ? { seal: (t: string) => safeStorage.encryptString(t).toString('base64'), unseal: (t: string) => safeStorage.decryptString(Buffer.from(t, 'base64')) } : { noSeal: process.platform === 'linux' ? 'Environment variables often hold keys, and this computer has no password store to protect them. Install GNOME Keyring or KWallet and start Hearth again.' : 'Environment variables often hold keys, and this computer cannot encrypt them.' }) });
+export const host = (): Host => ({ pdf, shrink, screenshot, svgToPng, clipboard: { read: () => clipboard.readText(), write: (t) => clipboard.writeText(t) }, ...(encrypts() ? { seal: (t: string) => safeStorage.encryptString(t).toString('base64'), unseal: (t: string) => safeStorage.decryptString(Buffer.from(t, 'base64')) } : { noSeal: process.platform === 'linux' ? 'Environment variables often hold keys, and this computer has no password store to protect them. Install GNOME Keyring or KWallet and start Hearth again.' : 'Environment variables often hold keys, and this computer cannot encrypt them.' }) });

@@ -13,7 +13,7 @@ export const defaults = (dataDir: string): Settings => ({
   ollamaUrl: 'http://127.0.0.1:11500', ollamaExe: ollamaIn(path.join(dataDir, 'runtime', 'ollama')), modelsDir: path.join(dataDir, 'models'),
   browsersDir: path.join(dataDir, 'runtime', 'browsers'), keepAliveMin: 10,
   serverUrl: '', topK: 0, hardware: { gpuMemoryGb: 0, ramGb: 0, cpuOnly: false }, integratedGpu: false, gpuLayers: -1, spreadGpus: false,
-  toolRules: {}, shortcuts: {}, startWith: 'new', hiddenIdeas: [], supportButton: true, openAtLogin: false, preloadModel: false, checkUpdates: true,
+  toolRules: {}, shortcuts: {}, startWith: 'new', notifyDone: true, hiddenIdeas: [], supportButton: true, openAtLogin: false, preloadModel: false, checkUpdates: true,
   imageUrl: '', imageApi: 'openai', imageModel: '', speechUrl: '', speechModel: '', voice: '', voiceRate: 1,
 });
 

@@ -31,6 +31,7 @@ import { exportJson, exportMarkdown, importConversations, storageParts } from '.
 import { BrowserService, browserTools } from './tools/browser';
 import { customTool, validateCustomTool } from './tools/custom';
 import { dataTools } from './tools/data';
+import { desktopTools } from './tools/desktop';
 import { DOCUMENTS, documentTools } from './tools/documents';
 import { filesystemTools } from './tools/filesystem';
 import { FileHistory, publicChange } from './tools/history';
@@ -40,7 +41,7 @@ import { shellTools } from './tools/shell';
 import { newSession, type Host, type Services, type SessionState, type Tool } from './tools/types';
 import { webTools } from './tools/web';
 
-export const BUILT_IN: Tool[] = [...filesystemTools, ...shellTools, ...webTools, ...browserTools, ...dataTools, ...documentTools, ...metaTools];
+export const BUILT_IN: Tool[] = [...filesystemTools, ...shellTools, ...webTools, ...browserTools, ...dataTools, ...documentTools, ...desktopTools, ...metaTools];
 const IMAGES = /\.(png|jpe?g|webp|gif|bmp)$/i;
 
 export interface EngineOptions { dataDir: string; trash: (p: string) => Promise<void>; emit: (e: AppEvent) => void; host?: Host; app?: { version: string; way: UpdateWay; /** The folder the installer looks after. */ programDir?: string } }
@@ -108,7 +109,7 @@ export class Engine {
     const key = Object.keys(process.env).find((k) => k.toLowerCase() === 'path') ?? 'Path'; const dir = path.dirname(exe);
     return { [key]: [dir, path.join(dir, 'Scripts'), process.env[key]].filter(Boolean).join(path.delimiter) };
   }
-  private allTools(c?: Conversation): Tool[] { const s = this.settings.get(); const painter = this.pictures.ready(); return [...BUILT_IN.filter((t) => !t.hidden?.(s, c, painter)), ...this.db.customTools().filter((t) => t.enabled).map(customTool), ...this.mcp.tools()]; }
+  private allTools(c?: Conversation): Tool[] { const s = this.settings.get(); const x = { painter: this.pictures.ready(), host: this.o.host ?? {} }; return [...BUILT_IN.filter((t) => !t.hidden?.(s, c, x)), ...this.db.customTools().filter((t) => t.enabled).map(customTool), ...this.mcp.tools()]; }
   tools(c?: Conversation): Tool[] { return this.allTools(c).filter((t) => this.rule(c, t.name) !== 'off'); }
 
   private paints() { return !!this.settings.get().imageUrl || this.pictures.ready(); }
@@ -148,7 +149,11 @@ export class Engine {
       } finally {
         this.runs.delete(id); this.waits.delete(id); this.pauses.delete(id);
         this.emit({ type: 'activity', conversationId: id, text: '' });
-        if (this.db.hasConversation(id)) { this.db.updateConversation(id, {}, true); this.setStatus(id, status); this.emit({ type: 'conversations' }); }
+        if (this.db.hasConversation(id)) {
+          this.db.updateConversation(id, {}, true); this.setStatus(id, status); this.emit({ type: 'conversations' });
+          const last = this.db.messages(id).filter((m) => m.role === 'assistant' && m.content.trim()).at(-1)?.content.replace(/[#*_`>|]/g, '').replace(/\s+/g, ' ').trim() ?? '';
+          if (!abort.signal.aborted) this.emit({ type: 'done', conversationId: id, title: this.db.conversation(id).title, text: last.slice(0, 160), ok: status === 'idle' });
+        }
       }
     };
     const entry = { abort, done: Promise.resolve() }; this.runs.set(id, entry); entry.done = work();
