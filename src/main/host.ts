@@ -32,11 +32,13 @@ async function screenshot(): Promise<Buffer> {
 
 /** Draws a picture in a hidden window without scripts or network, like the PDF files. */
 async function svgToPng(svg: string, width: number, height: number): Promise<Buffer> {
-  const w = new BrowserWindow({ show: false, width, height, useContentSize: true, webPreferences: { offscreen: true, partition: 'hearth-pdf', sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: false, webviewTag: false } });
+  const w = new BrowserWindow({ show: false, width, height, useContentSize: true, enableLargerThanScreen: true, webPreferences: { offscreen: true, partition: 'hearth-pdf', sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: false, webviewTag: false } });
   w.webContents.session.webRequest.onBeforeRequest((d, done) => done({ cancel: !/^data:/.test(d.url) })); w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   try {
-    await w.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><html><head><style>html,body{margin:0;overflow:hidden;background:#fff}svg{display:block}</style></head><body>${svg}</body></html>`)}`); await new Promise((r) => setTimeout(r, 150));
-    return (await w.webContents.capturePage({ x: 0, y: 0, width, height })).toPNG();
+    // A window cannot always be larger than the screen. Then the picture is drawn smaller, which an SVG allows, and enlarged again.
+    const [cw, ch] = w.getContentSize(); const k = Math.min(1, cw / width, ch / height); const sw = Math.floor(width * k); const sh = Math.floor(height * k);
+    await w.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><html><head><style>html,body{margin:0;overflow:hidden;background:#fff}svg{display:block;width:${sw}px;height:${sh}px}</style></head><body>${svg}</body></html>`)}`); await new Promise((r) => setTimeout(r, 150));
+    const img = await w.webContents.capturePage({ x: 0, y: 0, width: sw, height: sh }); return (k < 1 || img.getSize().width !== width ? img.resize({ width, height, quality: 'best' }) : img).toPNG();
   } finally { w.destroy(); }
 }
 

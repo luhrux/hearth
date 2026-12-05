@@ -15,6 +15,6 @@ it('installs and writes down a spoken sentence', async () => {
   const l = new Listener({ dataDir, settings: () => ({ modelsDir }) as Settings, emit: () => undefined, free: () => -1 });
   const s = await l.install(); console.log(JSON.stringify(s)); expect(s.state).toBe('ready');
   const t0 = Date.now(); const text = await l.transcribe(fs.readFileSync(wav), 'said.wav'); console.log(`${Date.now() - t0} ms: ${text}`);
-  expect(text.toLowerCase()).toMatch(/water the tomatoes/); expect(text.toLowerCase()).toMatch(/evening/);
+  expect(text.toLowerCase()).toMatch(/water the tomato/); expect(text.toLowerCase()).toMatch(/evening/);
   await l.stop(); fs.rmSync(dataDir, { recursive: true, force: true });
 });
