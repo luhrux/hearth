@@ -69,6 +69,8 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - run: apt-get update && apt-get install -y libgomp1
+        if: matrix.image
       - run: npm run live:pictures
         env:
           HEARTH_CPU: 1

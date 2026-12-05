@@ -7,7 +7,7 @@ import { strToU8, zipSync } from 'fflate';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { AppEvent, Settings } from '@shared/types';
 import { Engine } from '../../src/backend/engine';
-import { Pictures, source, stepOf, type Part, type Source } from '../../src/backend/services/pictures';
+import { Pictures, source, stepOf, whyNot, type Part, type Source } from '../../src/backend/services/pictures';
 import { call, fakeOllama, tmp } from './helpers';
 
 const EXE = process.platform === 'win32' ? 'sd-cli.exe' : 'sd-cli'; const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAIAAAA2iEnWAAAAFElEQVR4nGP8z8DAwMDAxAADCBYAFAkBBYtWW/cAAAAASUVORK5CYII=';
@@ -53,6 +53,10 @@ describe('Installing the picture generator', () => {
   });
   it('says why when the program cannot start, before the large files are loaded', async () => {
     files['gpu.zip'] = zip(false); files['cpu.zip'] = zip(false); const t = start(); const s = await t.p.install(); expect(s.state).toBe('missing'); expect(s.error).toMatch(/does not start on this computer.*graphics driver/); expect(asked).toEqual(['gpu.zip', 'cpu.zip']); expect(fs.existsSync(t.dir)).toBe(false);
+  });
+  it('names what is missing', () => {
+    expect(whyNot(3221225781, '')).toContain('Visual C++'); expect(whyNot(-1073741515, '')).toContain('Visual C++'); expect(whyNot(127, 'sd-cli: error while loading shared libraries: libgomp.so.1: cannot open shared object file')).toMatch(/libgomp\.so\.1 is missing.*libgomp1/);
+    expect(whyNot(1, "sd-cli: /lib/libm.so.6: version `GLIBC_2.43' not found")).toContain('too old'); expect(whyNot(5, '')).toBe('(code 5)');
   });
   it('refuses changed files and continues after that', async () => {
     const good = src(); const real = files['b.bin']; files['b.bin'] = Buffer.from('THE READER'); const t = start({ source: good }); const s = await t.p.install(); expect(s).toMatchObject({ state: 'missing' }); expect(s.error).toMatch(/checksum/); expect(fs.readdirSync(path.join(t.modelsDir, 'pictures'))).toEqual(['a.bin']);

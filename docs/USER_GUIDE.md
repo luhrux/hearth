@@ -146,6 +146,7 @@ Switch off "Look for updates by itself" if Hearth should never ask GitHub on its
 
 | Problem | What to do |
 | --- | --- |
+| The picture generator does not start | Hearth says what is missing. On Windows it needs the free Visual C++ runtime from Microsoft, on Linux a system about as new as Ubuntu 26.04 and the package `libgomp1`. |
 | The AI runtime does not start | Models, Your computer, Restart. The log is `logs\ollama.log` in the data folder, which Settings, About opens. |
 | Very slow answers | Close other programs that use the graphics card, or use a smaller model |
 | The graphics card is not used | Models, Your computer says why for each card. Often a newer driver helps. |

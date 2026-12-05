@@ -41,6 +41,14 @@ const side = (v: unknown) => Math.min(1536, Math.max(256, Math.round((Number(v) 
 /** The number of the finished step in a progress line of the program. The same kind of line is also used while files are loaded. */
 export const stepOf = (text: string) => { const all = [...text.matchAll(/(\d+)\/(\d+) - +[\d.]+(?:s\/it|it\/s)/g)].filter((m) => Number(m[2]) === STEPS); return all.length ? Number(all.at(-1)![1]) : 0; };
 
+/** Says what is missing when the program does not start. */
+export function whyNot(code: number | null, text: string): string {
+  // The code of Windows for a missing library.
+  if (code === 0xc0000135 || code === 0xc0000135 - 2 ** 32) return 'It needs the Visual C++ runtime, which is free. Install it from Microsoft (https://aka.ms/vs/17/release/vc_redist.x64.exe) and try again.';
+  if (/GLIBC(XX)?_[\d.]+' not found/.test(text)) return 'This Linux is too old for it. It needs a system about as new as Ubuntu 26.04.';
+  const lib = /error while loading shared libraries: ([\w.+-]+)/.exec(text)?.[1]; if (lib) return `The library ${lib} is missing. Install it with the package manager of your system and try again.${lib.startsWith('libgomp') ? ' On Ubuntu and Debian the package is called libgomp1.' : ''}`;
+  return `(${text.trim().split('\n').at(-1)?.slice(0, 200) || `code ${code}`})`;
+}
 /** A virus scanner can hold new programs for a moment. */
 async function move(from: string, to: string) { for (let i = 0; ; i++) { try { return fs.renameSync(from, to); } catch (e) { if (i >= 20) throw e; await new Promise((r) => setTimeout(r, 250)); } } }
 
@@ -107,11 +115,11 @@ export class Pictures {
         if (!reason) { fs.rmSync(this.dir, { recursive: true, force: true }); await move(tmp, this.dir); return; }
       } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
     }
-    throw new Error(`The picture program does not start on this computer.${WINDOWS ? '' : ' It needs a system about as new as Ubuntu 26.04.'}${reason ? ` ${reason}` : ''}`);
+    throw new Error(`The picture program does not start on this computer. ${reason}`.trim());
   }
   private async tryEngine(dir: string, signal: AbortSignal): Promise<string> {
     if (!fs.existsSync(this.exe(dir))) return 'The download does not contain it.';
-    const r = await this.run(this.exe(dir), ['--version'], dir, AbortSignal.any([signal, AbortSignal.timeout(30000)])).catch((e) => ({ code: -1, text: (e as Error).message })); signal.throwIfAborted(); return r.code === 0 ? '' : `(${r.text.trim().split('\n').at(-1)?.slice(0, 200) || `code ${r.code}`})`;
+    const r = await this.run(this.exe(dir), ['--version'], dir, AbortSignal.any([signal, AbortSignal.timeout(30000)])).catch((e) => ({ code: -1, text: (e as Error).message })); signal.throwIfAborted(); return r.code === 0 ? '' : whyNot(r.code, r.text);
   }
   cancel() { this.abort?.abort(); }
 
