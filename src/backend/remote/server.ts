@@ -101,7 +101,7 @@ export class Remote {
   }
   async update(p: { enabled?: boolean; lan?: boolean; funnel?: boolean; port?: number }) {
     if (p.enabled === true && !this.cfg.passwordHash) throw new Error('Set a password first.');
-    if (p.port !== undefined && (!Number.isInteger(p.port) || p.port < 1024 || p.port > 65000)) throw new Error('Choose a port between 1024 and 65000.');
+    if (p.port !== undefined && (!Number.isInteger(p.port) || p.port < 1024 || p.port > 65534)) throw new Error('Choose a port between 1024 and 65534.');
     for (const k of ['enabled', 'lan', 'funnel'] as const) if (typeof p[k] === 'boolean') this.cfg[k] = p[k]!;
     if (p.port !== undefined) this.cfg.port = p.port;
     this.save(); await this.apply();

@@ -36,7 +36,8 @@ What is missing, limited or untested. Everything described in the [user guide](d
 - The screenshot on Linux with Wayland. It was tried on Windows.
 - The options of `scripts\uninstall.ps1` that also delete models, the runtime or your data
 - What `scripts\update.ps1` does when a test fails, and updating Ollama or the model with it
-- **Remote access on real phones, and Tailscale Funnel itself.** The phone layouts were tried in Chromium with the sizes and touch of a Pixel 7 and an iPhone 14, and the server with tests. Funnel was tried with a scripted Tailscale, because Tailscale is not signed in on the test PC. Safari (WebKit) was not tried at all.
+- **Remote access on real phones.** The phone layouts were tried in Chromium with the sizes and touch of a Pixel 7 and an iPhone 14. Safari (WebKit) was not tried at all. Tailscale Funnel was tried for real on Windows (`npm run live:funnel` with `HEARTH_FUNNEL=1` set): the public address, its certificate, signing in, a chat, and switching it off. That request came from the PC itself, though, not from a phone on mobile data.
+- **The address a sign-in comes from, behind Funnel.** Tested from the PC itself, Hearth saw a Tailscale address (100.x) instead of the address of the device. If Tailscale shows every visitor that way, the limit of 5 wrong passwords counts for all of them together, so someone guessing could make you wait, too. It would not let anyone in.
 - Dictating with the microphone on a phone. The browser allows it only over HTTPS.
 - Very long conversations with the real model. Shortening old messages is tested with a scripted model.
 
