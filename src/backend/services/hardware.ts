@@ -22,6 +22,8 @@ export class HardwareService {
     const gpus = await this.gpus(); return { ramTotal: this.io.totalmem(), ramFree: this.io.freemem(), gpus, loaded };
   }
   /** Free bytes on the drive with the models, or -1 when that is unknown. Works before the folder exists. */
+  /** Size and free space of the drive that holds this folder. */
+  space(dir: string): { total: number; free: number } | null { for (let d = path.resolve(dir); ; d = path.dirname(d)) { const s = this.io.space(d); if (s) return s; if (path.dirname(d) === d) return null; } }
   freeSpace(dir: string): number { for (let d = path.resolve(dir); ; d = path.dirname(d)) { const s = this.io.space(d); if (s) return s.free; if (path.dirname(d) === d) return -1; } }
   async gpus(): Promise<GpuInfo[]> {
     if (this.gone >= 2) return []; const g = parseSmi(await this.io.run('nvidia-smi', SMI_ARGS)); this.gone = g.length ? 0 : this.gone + 1; return g;

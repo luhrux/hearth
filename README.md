@@ -13,6 +13,7 @@ You do not have to know anything about local AI. Hearth looks at your computer, 
 - **Handles your files.** Code, text, Word, Excel, PowerPoint and PDF, scanned pages, and pictures when the model can see. It creates documents, presentations and charts.
 - **Makes pictures and understands speech.** An optional picture generator runs on your own graphics card, and an optional speech recognition on your processor. You choose whether to download them.
 - **Helps on your computer.** Reminders and scheduled tasks, the clipboard, a look at your screen after asking, and a message when a task is finished.
+- **Works from your phone.** Optional remote access with a password, in your home network or from anywhere through Tailscale Funnel. The phone needs only a browser; the models keep running on your PC.
 - **Looks the way you like.** Eight themes, six workspaces, your own colors, fonts, shapes and layout, safe custom CSS, and undo for every step.
 - **Keeps things together.** Projects with their own instructions and permissions, a memory you can read and edit, search in all conversations.
 - **Can be extended.** MCP servers, your own tools, and a second local model server such as LM Studio or llama.cpp.
@@ -85,7 +86,7 @@ This installs what is missing, builds the app, installs it for your account and 
 
 ## Privacy and safety
 
-Conversations, files and hardware details stay on your computer. Hearth uses the internet only to download Ollama and models you chose, for web searches and websites the assistant opens, and to ask GitHub for a new version of Hearth once a day. You can switch that off, and the addresses are shown in the title bar.
+Conversations, files and hardware details stay on your computer. Hearth uses the internet only to download Ollama and models you chose, for web searches and websites the assistant opens, and to ask GitHub for a new version of Hearth once a day. You can switch that off, and the addresses are shown in the title bar. Remote access is off until you set a password and turn it on.
 
 **Hearth is not a sandbox.** Programs it starts run with your own rights. Read [what it does and does not protect against](docs/SECURITY.md#what-it-does-not-protect-against) before you use it with important files. Local models also make more mistakes than the large cloud models, so check important results.
 

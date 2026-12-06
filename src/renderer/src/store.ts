@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import type { BenchmarkResult, ModelReport, Recommendations } from '@shared/platform';
 import type { AppEvent, BenchProgress, ContextUsage, Conversation, FileChange, FoundMessage, Message, ModelInfo, PermissionRequest, PicturesStatus, SpeechStatus, ProcessInfo, Project, QuestionRequest, RuntimeStatus, Settings, UpdateStatus } from '@shared/types';
-import { api } from './api';
+import { api, web } from './api';
 import { bootLook, pauseCss } from './look';
 import type { ModelsTab } from './Models';
 
@@ -46,11 +46,21 @@ export async function open(id: string | null, jump: string | null = null) {
   set({ view: 'chat', find: null, jump, pausing: false, peek: { sidebar: false, panel: false } });
   if (!id) { set({ current: null, messages: [], live: null, activity: '', running: {}, output: {}, changes: [], processes: [], usage: null, permissions: [], questions: [], hosts: [], problem: '' }); pauseCss(false); return; }
   const v = await attempt(() => api.openConversation(id)); if (!v) return;
-  set({ current: v.conversation, messages: v.messages, live: null, activity: v.conversation.status === 'running' ? 'Working' : '', running: {}, output: {}, changes: v.changes, processes: v.processes, usage: v.usage, permissions: v.permissions, questions: v.questions, hosts: v.hosts, problem: '' });
+  set({ current: v.conversation, messages: v.messages, live: v.live, activity: v.conversation.status === 'running' ? 'Working' : '', running: {}, output: {}, changes: v.changes, processes: v.processes, usage: v.usage, permissions: v.permissions, questions: v.questions, hosts: v.hosts, problem: '' });
   pauseCss(v.permissions.length > 0);
 }
 export async function newChat(projectId: string | null = null) { const c = await attempt(() => api.createConversation({ projectId })); if (c) { await open(c.id); await refreshList(); } return c; }
 export async function reloadCurrent() { const c = get().current; if (c) { const v = await api.openConversation(c.id); set({ messages: v.messages, usage: v.usage, changes: v.changes }); } }
+/** After a phone lost its connection: loads again what may have changed meanwhile, and keeps the place where the user is. */
+async function resync() {
+  const [settings, runtime, pictures, speech] = await Promise.all([api.getSettings(), api.runtimeStatus(), api.picturesStatus(), api.speechStatus()]);
+  set({ settings, runtime, pictures, speech }); await Promise.all([refreshList(), refreshModels()]);
+  const c = get().current; if (!c) return;
+  const v = await api.openConversation(c.id).catch(() => null); if (!v) { if (get().current?.id === c.id) await open(null); return; }
+  if (get().current?.id !== c.id) return;
+  set({ current: v.conversation, messages: v.messages, live: v.live, activity: v.conversation.status === 'running' ? get().activity || 'Working' : '', running: v.conversation.status === 'running' ? get().running : {}, changes: v.changes, processes: v.processes, usage: v.usage, permissions: v.permissions, questions: v.questions, hosts: v.hosts });
+  pauseCss(v.permissions.length > 0);
+}
 
 function onEvent(e: AppEvent) {
   const mine = 'conversationId' in e && e.conversationId === get().current?.id;
@@ -83,6 +93,7 @@ function onEvent(e: AppEvent) {
     case 'error': if (mine) set({ problem: e.message }); else toast(e.message, 'error'); break;
     case 'reminder': toast(`Reminder: ${e.text}`); break;
     case 'schedules': window.dispatchEvent(new Event('schedules')); break;
+    case 'remote': window.dispatchEvent(new Event('remote')); break;
     case 'mcp': window.dispatchEvent(new CustomEvent('mcp', { detail: e.servers })); break;
   }
 }
@@ -94,9 +105,17 @@ let started = false;
 export async function boot() {
   if (started) return; started = true;
   window.hearth.onEvent(onEvent);
+  // A phone keeps the open conversation and unsent texts when the page is loaded again.
+  const saved = web ? { current: localStorage.getItem('hearth.current') ?? '', drafts: (() => { try { return JSON.parse(sessionStorage.getItem('hearth.drafts') ?? '{}') as Record<string, string>; } catch { return {}; } })() } : null;
+  if (web) {
+    web.onReconnect(() => void resync().catch(() => undefined)); set({ drafts: saved!.drafts });
+    useStore.subscribe((s, old) => { if (s.current?.id !== old.current?.id) localStorage.setItem('hearth.current', s.current?.id ?? ''); if (s.drafts !== old.drafts) sessionStorage.setItem('hearth.drafts', JSON.stringify(s.drafts)); });
+  }
   const [settings, runtime, update, pictures, speech] = await Promise.all([api.getSettings(), api.runtimeStatus(), api.updateStatus(), api.picturesStatus(), api.speechStatus(), bootLook()]);
   set({ settings, runtime, update, pictures, speech }); await Promise.all([refreshList(), refreshModels()]);
   void api.inProgramFolder().then((l) => { if (l.length) toast(`Better not keep your own files in the program folder: ${l.join(', ')}. Move them to another folder and choose that one in Hearth.`, 'error'); }).catch(() => undefined);
   void api.repairedSettings().then((l) => { if (l.length) toast(`Some settings were damaged by another program and are back to standard: ${l.join(', ')}. Your conversations are unchanged.`, 'error'); }).catch(() => undefined);
-  if (settings.startWith === 'last' && get().conversations[0]) await open(get().conversations[0].id); set({ ready: true });
+  if (saved?.current && get().conversations.some((c) => c.id === saved.current)) await open(saved.current);
+  else if (settings.startWith === 'last' && get().conversations[0]) await open(get().conversations[0].id);
+  set({ ready: true });
 }

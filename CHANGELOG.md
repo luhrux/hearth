@@ -1,5 +1,17 @@
 # Changelog
 
+## Next version
+
+**Use Hearth from your phone.** The models keep running on your PC; the phone, a tablet or another computer only needs a browser.
+
+- **Remote access**, off until you turn it on under Settings, Remote access. It needs a password first. Only a scrambled form (scrypt) is kept, and after 5 wrong passwords an address has to wait, longer each time.
+- **From anywhere with Tailscale Funnel.** Hearth gives itself an address such as https://my-pc.example.ts.net with a real certificate, without opening ports on your router. Tailscale is installed on the PC only, and Hearth switches Funnel on and off itself. It never changes anything else that Tailscale serves.
+- **In your home network**, encrypted with a certificate Hearth makes itself. Its fingerprint is shown, so you can compare it with what the browser shows.
+- **The whole app on the phone:** chat with streaming answers, conversations, models, files from the phone, settings, approvals, tools, and a new page "Your PC" with the processor, memory, graphics card, storage and loaded models. It can be put on the home screen.
+- **Connections that come back by themselves.** A conversation stays open when the page is reloaded or the connection breaks, even in the middle of an answer, and a request is never carried out twice.
+- **Devices** are listed with the time they were last seen, and can be signed out from the PC. Things that run programs or change folders, addresses, tool servers, updates and remote access itself can only be changed on the PC.
+- Opening a conversation while the model is still answering now shows what it has written so far, also on the desktop.
+
 ## 0.6.0
 
 Eight new skills. Everything runs on your computer.

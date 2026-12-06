@@ -1,4 +1,6 @@
 import { useEffect, useState, type PointerEvent, type ReactNode } from 'react';
+import { Loader2, WifiOff } from 'lucide-react';
+import { web } from './api';
 import { Chat } from './Chat';
 import { COMMANDS, onKey, sides, STUDIO } from './commands';
 import { editLayout, useLayout, useLook } from './look';
@@ -47,12 +49,20 @@ function Workspace() {
   const right = at('right'); const last = right.filter((x) => !x.over).at(-1)?.key; const draw = (x: { key: 'sidebar' | 'panel'; over: boolean; el: ReactNode }) => <Side key={x.key} which={x.key} over={x.over} edge={!studio && (x.over || x.key === last)}>{x.el}</Side>;
   return (
     <div className="app">
+      {((s.sidebar && s.sidebarOver) || (s.panel && s.panelOver)) && <button className="scrim" aria-label="Close the side panel" onClick={() => useStore.setState({ peek: { sidebar: false, panel: false } })} />}
       {at('left').map(draw)}
       <div className={`center ${!studio && !last ? 'edge' : ''}`}>{view === 'models' ? <ModelsPage /> : view === 'project' ? <ProjectView /> : <Chat />}</div>
       {right.map(draw)}
       {studio && <div className="studio-wrap edge" style={{ width: STUDIO }}><Studio /></div>}
     </div>
   );
+}
+
+/** On a phone: tells when the connection to the PC is lost, and that it comes back by itself. */
+function LinkState() {
+  const [state, setState] = useState(web!.state); useEffect(() => web!.onState(setState), []);
+  if (state === 'open') return null;
+  return <div className="link-state" role="status">{state === 'connecting' ? <><Loader2 size={14} className="spin" />Connecting to your PC</> : <><WifiOff size={14} />Your PC cannot be reached. Trying again</>}</div>;
 }
 
 export function App() {
@@ -70,6 +80,7 @@ export function App() {
       {ready && !setupDone && <Wizard />}
       {tab && <SettingsDialog />}
       {palette && <Palette commands={COMMANDS} />}
+      {web && <LinkState />}
       <div className="toasts" role="status">{toasts.map((t) => <div key={t.id} className={`toast ${t.kind}`}>{t.text}</div>)}</div>
     </>
   );

@@ -130,10 +130,35 @@ export type AppEvent =
   /** A task has ended by itself, not because the user stopped it. */
   | { type: 'done'; conversationId: string; title: string; text: string; ok: boolean }
   | { type: 'reminder'; text: string; conversationId: string | null }
-  | { type: 'schedules' };
+  | { type: 'schedules' }
+  /** Remote access changed: a device signed in or out, or a setting. */
+  | { type: 'remote' };
+
+export interface TailscaleState {
+  installed: boolean; running: boolean; signedIn: boolean; /** The name of this PC in Tailscale, such as pc.example.ts.net. */ name: string; ips: string[];
+  /** Whether Funnel is allowed for this network; null when Tailscale does not say. */ funnelAllowed: boolean | null; funnelOn: boolean;
+  /** What else Tailscale serves at https://name/, which Hearth then leaves alone. */ otherOn443: string; error: string;
+}
+export interface RemoteDevice { id: string; device: string; address: string; createdAt: number; lastSeen: number; online: boolean }
+export interface RemoteAddress { kind: 'internet' | 'home' | 'pc'; url: string; note: string }
+export interface RemoteStatus {
+  enabled: boolean; lan: boolean; funnel: boolean; port: number; hasPassword: boolean;
+  /** True while Hearth listens. */ running: boolean; error: string; funnelError: string; funnelLink: string;
+  addresses: RemoteAddress[]; fingerprint: string; devices: RemoteDevice[]; tailscale: TailscaleState;
+}
+/** The dashboard of the PC. Nothing that names the PC, its user or its folders. */
+export interface ServerStatus {
+  version: string; uptimeSec: number; cpuPercent: number | null; ramTotal: number; ramUsed: number;
+  gpus: { name: string; utilization: number | null; vramTotal: number; vramUsed: number | null }[];
+  storage: { what: string; free: number; total: number }[];
+  runtime: RuntimeStatus['state']; model: string; loaded: LoadedModel[]; installed: number;
+  working: number; waiting: number; devices: number;
+}
 
 export interface ConversationView {
   conversation: Conversation; messages: Message[]; changes: FileChange[]; processes: ProcessInfo[];
   usage: ContextUsage; permissions: PermissionRequest[]; questions: QuestionRequest[]; hosts: string[];
+  /** The answer the model is writing right now, so far. */
+  live: { id: string; content: string; thinking: string } | null;
 }
 export interface PermissionAnswer { allow: boolean; always: boolean; note?: string }

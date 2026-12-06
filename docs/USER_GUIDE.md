@@ -100,6 +100,22 @@ The built-in speech recognition reads WAV, MP3, OGG and FLAC, and finds the lang
   They only happen while Hearth is open. A reminder you missed is shown when Hearth starts. A task that is more than 12 hours late is skipped, and you are told.
 - **When a task is finished**, a message of the system tells you, while Hearth is not in front. Switch it off under Settings, General.
 
+## From your phone
+
+Hearth can be used from a phone, a tablet or another computer. The models keep running on your PC; the other device only shows the app in its browser, so it needs no app of its own. Everything is set up under Settings, Remote access:
+
+1. **Set a password** with at least 10 characters that you use nowhere else. A new password signs out every device.
+2. **Turn on "Allow other devices".** Until then, nothing can reach Hearth.
+3. **At home:** turn on "In your home network" and open the home address on the phone. The browser warns once, because the certificate was made by Hearth and not by a known company. Compare the fingerprint in the settings with the one the browser shows, then continue. Windows may ask whether Hearth may use private networks: allow it.
+4. **From anywhere:** install [Tailscale](https://tailscale.com/download) on the PC, sign in with any account, and turn on "Reachable from the internet". The first time, Tailscale asks you with a link to allow Funnel for your network. Then the address looks like https://my-pc.example.ts.net. The phone does not need Tailscale. On Linux, Tailscale may need permission for your user once: `sudo tailscale set --operator=$USER`.
+5. **On the phone,** open the address, sign in, and add Hearth to the home screen: in Chrome with the menu and "Add to home screen", in Safari with Share and "Add to Home Screen".
+
+On the phone you can chat, switch models, send files from the phone, answer the assistant's questions, approve its steps, change settings and see the state of your PC under Settings, Your PC. Some things stay on the PC: tool servers and own tools, updates, the appearance, folders and addresses in the settings, full autonomy, and remote access itself. Files from the phone are kept in Hearth's data folder under `uploads`; those never sent with a message are removed after a day.
+
+If the connection breaks, the app connects again by itself and shows what happened meanwhile. Hearth has to stay open on the PC, and the PC must not sleep.
+
+**Devices** that signed in are listed with the time they were last seen. "Sign out" ends a device's access at once. A device is also signed out after 7 days without use, and after 30 days at the latest.
+
 ## Projects
 
 Add a folder under Projects in the sidebar to let the assistant work in it. On the page of a project you find its work so far, instructions such as "run npm test after every change", memories, the search index, and its own permissions and model. Its text and PDF documents are listed there too.

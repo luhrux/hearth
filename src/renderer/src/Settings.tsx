@@ -9,12 +9,14 @@ import { CATEGORY, MemoryDialog } from './Project';
 import { attempt, refreshList, saveSettings, showModels, toast, useStore } from './store';
 import { IDEA_NAMES } from './Chat';
 import { Pictures, Speech } from './Pictures';
+import { RemoteSettings } from './Remote';
+import { PcStatus } from './Status';
 import { ToolRules } from './ToolRules';
 import { Updates } from './Updates';
 import { Dialog, Range, Reset, Segments, Text, Toggle } from './ui';
 import { read, stopReading, useVoice } from './speech';
 
-const TABS = [['general', 'General'], ['answers', 'Answers'], ['permissions', 'Permissions'], ['memory', 'Memory'], ['scheduled', 'Scheduled'], ['tools', 'Tools and MCP'], ['media', 'Pictures and speech'], ['keys', 'Keyboard'], ['data', 'Data'], ['log', 'Activity log'], ['about', 'About']] as const;
+const TABS = [['general', 'General'], ['answers', 'Answers'], ['permissions', 'Permissions'], ['memory', 'Memory'], ['scheduled', 'Scheduled'], ['tools', 'Tools and MCP'], ['media', 'Pictures and speech'], ['remote', 'Remote access'], ['status', 'Your PC'], ['keys', 'Keyboard'], ['data', 'Data'], ['log', 'Activity log'], ['about', 'About']] as const;
 
 function General() {
   const s = useStore((x) => x.settings)!;
@@ -163,7 +165,7 @@ function Media() {
     <Speech /><section className="col"><h3>Another speech program</h3><Text id="sp" label="Address of a speech service" placeholder="http://127.0.0.1:8080" hint="Optional, used instead of the built-in speech recognition. For example the server of whisper.cpp, or any local server with the OpenAI address /v1/audio/transcriptions." value={s.speechUrl} onSave={(v) => void saveSettings({ speechUrl: v.trim() })} />
       {s.speechUrl && <><Text id="sm" label="Model" hint="Only needed when the service has several." value={s.speechModel} onSave={(v) => void saveSettings({ speechModel: v.trim() })} /><div className="row"><Test w="speech" /><span className="small faint">Adds a microphone below the message field, and the assistant can write down audio files.</span></div></>}</section></>;
 }
-const VIEW = { general: General, answers: Answers, keys: Shortcuts, data: Data, permissions: Permissions, memory: Memories, scheduled: Scheduled, tools: Tools, media: Media, log: Log, about: About } as Record<string, () => React.ReactNode>;
+const VIEW = { general: General, answers: Answers, keys: Shortcuts, data: Data, permissions: Permissions, memory: Memories, scheduled: Scheduled, tools: Tools, media: Media, remote: RemoteSettings, status: PcStatus, log: Log, about: About } as Record<string, () => React.ReactNode>;
 export function SettingsDialog() {
   const tab = useStore((s) => s.settingsTab)!; const View = VIEW[tab] ?? General; const close = () => useStore.setState({ settingsTab: null });
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && !(e.target as HTMLElement).closest?.('.dialog')) close(); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, []);

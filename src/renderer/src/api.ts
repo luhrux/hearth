@@ -1,10 +1,16 @@
 import type { Api } from '../../backend/engine';
 import type { Bridge } from '../../preload/index';
+import type { WebBridge } from './web';
 
 declare global { interface Window { hearth: Bridge } }
 /** Typed access to the engine: every call travels over the one checked channel of the preload script. */
 export const api = new Proxy({}, { get: (_t, name: string) => (...args: unknown[]) => window.hearth.call(name, args) }) as Api;
 export const native = window.hearth;
+/** True in a browser on a phone or another computer, false in the desktop window. */
+export const REMOTE = 'remote' in native;
+export const web = REMOTE ? (native as WebBridge) : null;
+/** Paths of dropped, pasted or chosen files on the PC. From a phone, the files are sent to the PC first. */
+export const filesOf = async (files: File[]): Promise<string[]> => (web ? (files.length ? web.upload(files) : []) : files.map((f) => native.pathOf(f)).filter(Boolean));
 export const WINDOWS = native.platform === 'win32';
 export const LINUX = native.platform === 'linux';
 export const SYSTEM = WINDOWS ? 'Windows' : LINUX ? 'Linux' : 'macOS';

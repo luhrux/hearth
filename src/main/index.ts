@@ -111,7 +111,7 @@ else {
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
   void app.whenReady().then(() => {
     try {
-      engine = new Engine({ dataDir: app.getPath('userData'), emit: (e) => { send(e); notify(e); }, trash: (p) => shell.trashItem(p), host: host(), app: { version: app.getVersion(), way: updateWay(), ...(updateWay() === 'installer' ? { programDir: path.dirname(app.getPath('exe')) } : {}) } });
+      engine = new Engine({ dataDir: app.getPath('userData'), emit: (e) => { send(e); notify(e); }, trash: (p) => shell.trashItem(p), host: host(), webRoot: path.join(import.meta.dirname, '../renderer'), app: { version: app.getVersion(), way: updateWay(), ...(updateWay() === 'installer' ? { programDir: path.dirname(app.getPath('exe')) } : {}) } });
     } catch (e) { dialog.showErrorBox('Hearth cannot open its data', `${(e as Error).message}\n\nFolder: ${app.getPath('userData')}`); app.exit(1); return; }
     registerIpc(engine); createWindow();
     const s = engine.settings.get(); void engine.runtime.start().then(() => (s.preloadModel && s.setupDone ? engine!.api.preload() : undefined)).catch(() => undefined); void engine.mcp.startAll();

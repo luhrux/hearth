@@ -222,6 +222,8 @@ export class Database {
   customTools(): CustomTool[] { return this.all('SELECT * FROM custom_tools').map((r) => json<CustomTool | null>(r.config, null)).filter((x) => x !== null); }
   saveCustomTool(c: CustomTool) { this.run('INSERT INTO custom_tools VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET config = excluded.config', c.id, JSON.stringify(c)); }
   deleteCustomTool(id: string) { this.run('DELETE FROM custom_tools WHERE id = ?', id); }
+  /** Paths of files attached to messages, of all conversations. */
+  attachedFiles(): Set<string> { return new Set(this.all("SELECT attachments FROM messages WHERE attachments != '[]'").flatMap((r) => json<{ path: string }[]>(r.attachments, []).map((a) => a.path))); }
   schedules(): Schedule[] { return this.all('SELECT * FROM schedules').map((r) => json<Schedule | null>(r.config, null)).filter((x) => x !== null).sort((a, b) => a.nextRun - b.nextRun); }
   saveSchedule(s: Schedule) { this.run('INSERT INTO schedules VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET config = excluded.config', s.id, JSON.stringify(s)); }
   deleteSchedule(id: string) { this.run('DELETE FROM schedules WHERE id = ?', id); }

@@ -23,7 +23,7 @@ function Changed({ file, list }: { file: string; list: FileChange[] }) {
     <div className={`file ${!newest || newest.kind === 'deleted' ? 'gone' : ''}`}>
       <button className="clip grow" title={file} onClick={async () => { const d = await attempt(() => api.changeDiff((active[0] ?? list[0]).id)); if (d) setDiff(d); }}>{baseName(file)}</button>
       {newest ? (added || removed) > 0 && <><span className="plus">+{added}</span><span className="minus">-{removed}</span></> : <span className="faint">undone</span>}
-      <button className="ghost" aria-label={`Show ${baseName(file)} in its folder`} title="Show in folder" onClick={() => void native.showPath(file)}><FolderOpen size={13} /></button>
+      <button className="ghost" aria-label={`Show ${baseName(file)} in its folder`} title="Show in folder" onClick={() => void attempt(() => native.showPath(file))}><FolderOpen size={13} /></button>
       {newest && <button className="ghost" aria-label={`Undo the last change to ${baseName(file)}`} title={newest.kind === 'created' ? 'Undo: move this new file to the recycle bin' : 'Undo the last change'} onClick={() => void attempt(() => api.revertChange(newest.id))}><Undo2 size={13} /></button>}
       {diff && <Dialog title={baseName(file)} wide onClose={() => setDiff(null)}><p className="small faint">{file}</p><Diff {...diff} /></Dialog>}
     </div>

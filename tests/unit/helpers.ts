@@ -10,13 +10,13 @@ export const tmp = (name = 'hearth-test-') => fs.realpathSync.native(fs.mkdtempS
 export type Reply = { content?: string; thinking?: string; tool_calls?: { name: string; arguments: unknown }[]; done_reason?: string; delay?: number } | ((body: any) => Reply);
 
 /** Speaks the Ollama protocol and answers from a script, so the agent loop can be tested exactly. */
-export async function fakeOllama(replies: Reply[], capabilities = ['completion', 'tools', 'thinking']) {
+export async function fakeOllama(replies: Reply[], capabilities = ['completion', 'tools', 'thinking'], models = ['fake:1b']) {
   const requests: any[] = [];
   const server = http.createServer((req, res) => {
     let data = ''; req.on('data', (d) => (data += d)); req.on('end', async () => {
       const body = data ? JSON.parse(data) : {}; const json = (x: unknown) => { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(x)); };
       if (req.url === '/api/version') return json({ version: 'fake' });
-      if (req.url === '/api/tags') return json({ models: [{ name: 'fake:1b', size: 1, details: {} }] });
+      if (req.url === '/api/tags') return json({ models: models.map((name) => ({ name, size: 1, details: {} })) });
       if (req.url === '/api/ps') return json({ models: [] });
       if (req.url === '/api/show') return json({ capabilities, model_info: { 'fake.context_length': 131072 }, details: {} });
       if (req.url === '/api/chat') {

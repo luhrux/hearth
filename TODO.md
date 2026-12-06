@@ -19,6 +19,8 @@ What is missing, limited or untested. Everything described in the [user guide](d
 
 ## Limits
 
+- **Remote access needs Hearth to stay open on the PC,** and the PC to stay awake. A phone cannot start Hearth or wake the PC.
+- **No QR code** for the addresses yet. They have to be typed or copied to the phone.
 - **The model makes mistakes.** It can miss details of a request. Results are in [Development](docs/DEVELOPMENT.md#results-so-far).
 - **Ratings of models are a judgement,** and speeds for other cards than the RTX 3060 are calculated. See [How models are chosen](docs/MODELS.md).
 - **Hearth is not a sandbox.** See [Security](docs/SECURITY.md#what-it-does-not-protect-against).
@@ -34,6 +36,8 @@ What is missing, limited or untested. Everything described in the [user guide](d
 - The screenshot on Linux with Wayland. It was tried on Windows.
 - The options of `scripts\uninstall.ps1` that also delete models, the runtime or your data
 - What `scripts\update.ps1` does when a test fails, and updating Ollama or the model with it
+- **Remote access on real phones, and Tailscale Funnel itself.** The phone layouts were tried in Chromium with the sizes and touch of a Pixel 7 and an iPhone 14, and the server with tests. Funnel was tried with a scripted Tailscale, because Tailscale is not signed in on the test PC. Safari (WebKit) was not tried at all.
+- Dictating with the microphone on a phone. The browser allows it only over HTTPS.
 - Very long conversations with the real model. Shortening old messages is tested with a scripted model.
 
 ## Next

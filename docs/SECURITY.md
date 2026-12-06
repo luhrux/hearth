@@ -45,6 +45,15 @@ A command that cannot be checked is not run.
 
 **Telemetry.** There is none. Hardware details and benchmark results stay in your data folder.
 
+**Remote access** is off until you set a password and turn it on.
+
+- The password is kept only as an scrypt hash. Sessions are random tokens of 256 bits, kept only as SHA-256 hashes, in a cookie that scripts cannot read (HttpOnly, SameSite=Strict, Secure over HTTPS). They end after 7 days without use and after 30 days at the latest, and can be ended from the PC.
+- After 5 wrong passwords an address waits 15 minutes, then 30, 60 and so on up to a day. All addresses together may try 40 times in 15 minutes.
+- Requests that change something need a header that other websites cannot send without asking, and must come from the same address as the page. The pages forbid scripts from anywhere else, and being shown inside other pages. Only IP addresses, `localhost` and Tailscale names are accepted as addresses, so a website that points its own name at your PC is refused.
+- A phone can only ask for what is on a fixed list. Tool servers, own tools, the AI runtime, updates, clearing storage, the appearance, remote access itself, full autonomy, tool rules, and settings with folders, programs or addresses can only be changed on the PC. Files from a phone must be uploaded first, into a folder of that device; messages cannot point at other files of the PC.
+- Hearth listens on 127.0.0.1 for Tailscale Funnel, and in the home network only when you turn that on. The home network listener answers only addresses of private networks, and only with encryption. Remote access never passes requests on to Ollama; Hearth starts Ollama at the address in its settings, which is 127.0.0.1 unless you change it.
+- Funnel is switched on and off by Hearth on port 443 only, when nothing else is served there, and switched off when Hearth quits, so no other program can take its place.
+
 ## What it does not protect against
 
 Read this before you let it work on important files.
@@ -57,6 +66,8 @@ Read this before you let it work on important files.
 - **The website counter is incomplete.** It shows addresses used by tools and visible in commands, not connections made by programs.
 - **Switching off the internet** stops the web tools and direct downloads. It does not stop programs, including npm and pip.
 - **Local data is not encrypted.** Conversations, memories, undo copies and settings are ordinary files in `%APPDATA%\Hearth` or `~/.config/Hearth`. Only the variables of MCP servers are encrypted.
+- **Remote access gives a phone the same control over the assistant as the window has.** Anyone with the password can let the assistant work in your folders within the permission mode, including approving its steps. Choose a long password, and sign out devices you no longer use. Through Funnel, the sign-in page can be reached by anyone who knows the address.
+- **The certificate for the home network is made by Hearth.** Browsers warn about it; check the fingerprint the first time.
 - **Speech and picture programs** you connect get the recordings and descriptions you send them. Hearth does not know what they do with them.
 - **Updates are as safe as the project's GitHub account.** There is no second signature. Somebody who took over the account could publish a harmful version.
 - **The installer is not signed**, so Windows may warn when it is started on another PC.

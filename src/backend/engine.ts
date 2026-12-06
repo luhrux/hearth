@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { Appearance, Asset } from '@shared/appearance';
 import type { BenchmarkResult, BenchPart, HardwareReport, Recommendations } from '@shared/platform';
-import { type AppEvent, type Attachment, type Conversation, type ConversationView, type CustomTool, type FoundMessage, type HardwareStatus, type McpServerConfig, type Memory, type ModelTest, type PermissionAnswer, type PermissionMode, type Project, type ProjectPage, type Settings, type StoragePart, type ToolRule, type UpdateWay } from '@shared/types';
+import { isBusy, type AppEvent, type Attachment, type Conversation, type ConversationView, type CustomTool, type FoundMessage, type HardwareStatus, type McpServerConfig, type Memory, type ModelTest, type PermissionAnswer, type PermissionMode, type Project, type ProjectPage, type ServerStatus, type Settings, type StoragePart, type ToolRule, type UpdateWay } from '@shared/types';
 import { Agent } from './agent/agent';
 import { memoryBlock, systemPrompt } from './agent/prompt';
 import { attachmentText, ContextManager } from './context/manager';
@@ -18,6 +18,7 @@ import { OpenAiClient } from './models/openai';
 import { hardwareKey, recommend } from './models/recommend';
 import { OllamaRuntime } from './models/runtime';
 import { fold, ollamaIn } from './platform/os';
+import { Remote } from './remote/server';
 import { Broker, Cancelled } from './security/broker';
 import { isInside, isSystemPath, realPath } from './security/paths';
 import { AppearanceStore } from './services/appearance';
@@ -47,11 +48,11 @@ import { webTools } from './tools/web';
 export const BUILT_IN: Tool[] = [...filesystemTools, ...shellTools, ...webTools, ...browserTools, ...dataTools, ...documentTools, ...desktopTools, ...scheduleTools, ...metaTools];
 const IMAGES = /\.(png|jpe?g|webp|gif|bmp)$/i;
 
-export interface EngineOptions { dataDir: string; trash: (p: string) => Promise<void>; emit: (e: AppEvent) => void; host?: Host; app?: { version: string; way: UpdateWay; /** The folder the installer looks after. */ programDir?: string } }
+export interface EngineOptions { dataDir: string; trash: (p: string) => Promise<void>; emit: (e: AppEvent) => void; host?: Host; app?: { version: string; way: UpdateWay; /** The folder the installer looks after. */ programDir?: string }; /** The built interface, for remote access. */ webRoot?: string; remote?: Partial<ConstructorParameters<typeof Remote>[0]> }
 
 /** The whole assistant without any window. The app and the tests both use it through `api`. */
 export class Engine {
-  readonly db: Database; readonly settings: SettingsStore; readonly client: OllamaClient; readonly runtime: OllamaRuntime; readonly mcp: McpManager; readonly models: ModelHub; readonly hardware: HardwareService; readonly appearance: AppearanceStore; readonly updates: Updates; readonly pictures: Pictures; readonly listener: Listener;
+  readonly db: Database; readonly settings: SettingsStore; readonly client: OllamaClient; readonly runtime: OllamaRuntime; readonly mcp: McpManager; readonly models: ModelHub; readonly hardware: HardwareService; readonly appearance: AppearanceStore; readonly updates: Updates; readonly pictures: Pictures; readonly listener: Listener; readonly remote: Remote;
   private services: Services; private agent: Agent; private context: ContextManager;
   private states = new Map<string, SessionState>();
   private runs = new Map<string, { abort: AbortController; done: Promise<void> }>();
@@ -59,6 +60,8 @@ export class Engine {
   private waits = new Map<string, { total: number; since: number; open: Set<string> }>();
   private pulls = new Map<string, AbortController>(); private installing: AbortController | null = null; private trying: AbortController | null = null; private bench: { model: string; abort: AbortController; done: Promise<void> } | null = null;
   private listeners = new Set<(e: AppEvent) => void>();
+  /** What the model has written so far of the answer it is working on, for a window or phone that opens the conversation in the middle of it. */
+  private live = new Map<string, { id: string; content: string; thinking: string }>();
 
   constructor(private o: EngineOptions) {
     this.db = new Database(path.join(o.dataDir, 'hearth.db')); this.db.markInterrupted();
@@ -74,12 +77,17 @@ export class Engine {
       hardware: async () => { const used = (await this.hardware.report()).gpus.filter((g) => g.use !== 'no'); return { gpu: used.length > 0, vramGb: Math.max(0, ...used.map((g) => g.vramTotal)) / 1024 ** 3 }; },
     });
     this.context = new ContextManager(this.db, o.host?.shrink);
+    const api = this.api as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>;
+    this.remote = new Remote({
+      dataDir: o.dataDir, webRoot: () => o.webRoot ?? null, version: o.app?.version ?? '0.0.0', emit, on: (fn) => this.on(fn), attached: () => this.db.attachedFiles(),
+      call: async (name, args) => { if (!Object.hasOwn(api, name)) throw new Error('Unknown request.'); return api[name](...args); }, ...o.remote,
+    });
     this.services = {
       host: o.host ?? {},
       db: this.db, broker: new Broker(emit), memory: new MemoryStore(this.db), browser: new BrowserService(get), processes: new ProcessManager(emit, () => this.pythonPath()),
       pictures: this.pictures, listener: this.listener, index: new ProjectIndex(path.join(o.dataDir, 'index.db')), history: new FileHistory(this.db, path.join(o.dataDir, 'backups'), emit, o.trash), settings: get, emit, dataDir: o.dataDir, trash: o.trash,
     };
-    this.clock.unref?.(); this.firstTick.unref?.();
+    this.clock.unref?.(); this.firstTick.unref?.(); if (this.remote.config.enabled) void this.remote.apply();
     this.agent = new Agent({
       services: this.services, client: this.models, context: this.context, tools: (c) => this.tools(c), state: (id) => this.state(id), rule: (c, tool) => this.rule(c, tool), gate: (id, signal) => this.gate(id, signal),
       system: (c, able) => systemPrompt(c, get(), this.db.project(c.projectId), this.python(), able, this.paints()), waited: (id) => this.waited(id),
@@ -116,6 +124,8 @@ export class Engine {
     if (e.type === 'permission' || e.type === 'question') {
       this.startWait(e.request.conversationId, e.request.id, 'waiting');
     } else if (e.type === 'request-closed') this.endWait(e.id);
+    else if (e.type === 'delta') { const l = this.live.get(e.conversationId); this.live.set(e.conversationId, l?.id === e.messageId ? { id: l.id, content: l.content + e.content, thinking: l.thinking + e.thinking } : { id: e.messageId, content: e.content, thinking: e.thinking }); }
+    else if (e.type === 'message' && this.live.get(e.message.conversationId)?.id === e.message.id) this.live.delete(e.message.conversationId);
     this.o.emit(e); this.listeners.forEach((l) => l(e));
   }
   private startWait(id: string, token: string, status: 'waiting' | 'paused') {
@@ -157,7 +167,7 @@ export class Engine {
     return s;
   }
   async shutdown() {
-    clearInterval(this.clock); clearTimeout(this.firstTick); this.closed = true;
+    clearInterval(this.clock); clearTimeout(this.firstTick); this.closed = true; await this.remote.stop();
     for (const r of this.runs.values()) r.abort.abort();
     this.pulls.forEach((p) => p.abort()); this.installing?.abort(); this.updates.cancel(); this.bench?.abort.abort(); await this.pictures.stop(); await this.listener.stop();
     await Promise.all([...[...this.runs.values()].map((r) => r.done), this.bench?.done]);
@@ -179,7 +189,7 @@ export class Engine {
         status = 'interrupted';
         if (!(e instanceof Cancelled) && !abort.signal.aborted) this.emit({ type: 'error', conversationId: id, message: (e as Error).message });
       } finally {
-        this.runs.delete(id); this.waits.delete(id); this.pauses.delete(id);
+        this.runs.delete(id); this.waits.delete(id); this.pauses.delete(id); this.live.delete(id);
         this.emit({ type: 'activity', conversationId: id, text: '' });
         if (this.db.hasConversation(id)) {
           this.db.updateConversation(id, {}, true); this.setStatus(id, status); this.emit({ type: 'conversations' });
@@ -278,7 +288,7 @@ export class Engine {
       const c = this.db.conversation(id); const s = this.settings.get(); const state = this.state(id);
       const schemas = JSON.stringify(this.tools(c).map((t) => ({ name: t.name, description: t.description, parameters: t.parameters })));
       const { usage } = this.context.build(c, systemPrompt(c, s, this.db.project(c.projectId), '', true, this.paints()), schemas, { numCtx: s.numCtx, budget: Math.floor(s.numCtx * s.contextBudget) - Math.min(2048, Math.floor(s.numCtx * 0.1)) }, c.model ?? s.model);
-      return { conversation: c, messages: this.db.messages(id).filter((m) => !m.meta.hidden), changes: this.db.changes(id).map(publicChange), processes: this.services.processes.list(id), usage, hosts: [...state.hosts], ...this.services.broker.pending(id) };
+      return { conversation: c, messages: this.db.messages(id).filter((m) => !m.meta.hidden), changes: this.db.changes(id).map(publicChange), processes: this.services.processes.list(id), usage, hosts: [...state.hosts], live: this.live.get(id) ?? null, ...this.services.broker.pending(id) };
     },
     createConversation: async (p: { projectId?: string | null; workspace?: string; mode?: PermissionMode } = {}) => {
       const c = this.db.createConversation({ projectId: p.projectId ?? null, workspace: p.workspace ? this.checkFolder(p.workspace) : this.defaultWorkspace(p.projectId ?? null), mode: p.mode ?? this.db.project(p.projectId ?? null)?.settings.mode ?? this.settings.get().mode });
@@ -479,6 +489,31 @@ export class Engine {
     deleteSchedule: async (id: string) => { this.db.deleteSchedule(id); this.emit({ type: 'schedules' }); },
     listTools: async () => this.allTools().concat(BUILT_IN.filter((t) => t.name === 'search_project')).map((t) => ({ name: t.name, description: t.description, readOnly: !!t.readOnly })),
     listLogs: async () => this.db.logs(),
+
+    remoteStatus: async () => this.remote.status(),
+    updateRemote: async (p: { enabled?: boolean; lan?: boolean; funnel?: boolean; port?: number }) => { await this.remote.update(p ?? {}); return this.remote.status(); },
+    setRemotePassword: async (password: string) => { await this.remote.setPassword(String(password ?? '')); return this.remote.status(); },
+    revokeDevice: async (id: string) => { this.remote.revoke(String(id)); return this.remote.status(); },
+    remoteDiagnose: async () => this.remote.diagnose(),
+    /** The dashboard. Only numbers and model names: no names of the PC, its user or folders. */
+    serverStatus: async (): Promise<ServerStatus> => {
+      const hw = await this.api.hardware(); const s = this.settings.get(); const all = this.db.conversations().filter(isBusy);
+      const storage = [{ what: 'Models', dir: s.modelsDir }, { what: 'Conversations and settings', dir: this.o.dataDir }].map((x) => ({ what: x.what, ...(this.hardware.space(x.dir) ?? { total: 0, free: 0 }) }));
+      return {
+        version: this.o.app?.version ?? '0.0.0', uptimeSec: Math.round(process.uptime()), cpuPercent: cpuPercent(), ramTotal: hw.ramTotal, ramUsed: hw.ramTotal - hw.ramFree,
+        gpus: hw.gpus.map((g) => ({ name: g.name, utilization: g.utilization, vramTotal: g.vramTotal, vramUsed: g.vramUsed })), storage: storage[0].total === storage[1].total && storage[0].free === storage[1].free ? [{ ...storage[0], what: 'Models, conversations and settings' }] : storage,
+        runtime: this.runtime.get().state, model: s.model, loaded: hw.loaded, installed: (await this.models.list().catch(() => [])).length,
+        working: all.filter((c) => c.status === 'running').length, waiting: all.filter((c) => c.status !== 'running').length, devices: this.remote.connections,
+      };
+    },
   };
 }
 export type Api = Engine['api'];
+
+let lastCpu = os.cpus().map((c) => c.times);
+/** How busy the processor was since the last call, in percent. */
+function cpuPercent(): number | null {
+  const now = os.cpus().map((c) => c.times); let idle = 0; let total = 0;
+  now.forEach((t, i) => { const p = lastCpu[i]; if (!p) return; const sum = (x: typeof t) => x.user + x.nice + x.sys + x.idle + x.irq; idle += t.idle - p.idle; total += sum(t) - sum(p); });
+  lastCpu = now; return total > 0 ? Math.round(100 * (1 - idle / total)) : null;
+}

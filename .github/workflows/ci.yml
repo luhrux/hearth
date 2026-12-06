@@ -21,6 +21,8 @@ jobs:
       - run: npm run build
       - run: npm run notices -- --check
       - run: npm test
+      # Remote access is tried in a browser with the sizes of phones.
+      - run: npx playwright install --only-shell chromium
       - run: npm run test:app
       - run: npm run dist
       # PowerShell would take the options with a dot apart.
@@ -128,6 +130,7 @@ jobs:
       - run: npm run notices -- --check
       # The package is installed like a user would do it, and the window tests run against that installation.
       - run: sudo apt-get install -y ./release/*.deb
+      - run: npx playwright install --with-deps --only-shell chromium
       - run: xvfb-run --auto-servernum --server-args="-screen 0 1600x1000x24" npm run test:app
         env:
           HEARTH_EXE: /opt/Hearth/hearth

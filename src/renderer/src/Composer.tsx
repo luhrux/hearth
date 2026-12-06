@@ -1,7 +1,7 @@
 import { ArrowUp, Brain, CircleAlert, File as FileIcon, Loader2, Mic as MicIcon, Paperclip, Square, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { isBusy } from '@shared/types';
-import { api, baseName, native, tokens } from './api';
+import { api, baseName, filesOf, native, tokens, web } from './api';
 import { useLayout } from './look';
 import { chooseModel, ModelMenu, ModeMenu } from './Menus';
 import { cancelMic, startMic, stopMic, useMic } from './speech';
@@ -20,19 +20,26 @@ export function Composer() {
   const [files, setFiles] = useState<string[]>([]); const [drag, setDrag] = useState(false); const [sending, setSending] = useState(false); const area = useRef<HTMLTextAreaElement>(null);
   const busy = isBusy(c); const model = c?.model ?? settings?.model ?? '';
   const add = (list: string[]) => setFiles((f) => [...new Set([...f, ...list.filter(Boolean)])].slice(0, 20));
+  // From a phone, files travel to the PC before they can be attached.
+  const [uploading, setUploading] = useState(''); const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+  const attach = async (list: File[]) => {
+    if (!list.length) return; if (!web) return add(await filesOf(list));
+    setUploading(list.length === 1 ? `Sending ${list[0].name} to your PC` : `Sending ${list.length} files to your PC`);
+    try { add(await filesOf(list)); } catch (e) { toast((e as Error).message, 'error'); } finally { setUploading(''); }
+  };
   useLayoutEffect(() => { const a = area.current; if (a) { a.style.height = 'auto'; a.style.height = `${Math.min(260, a.scrollHeight)}px`; } }, [text, key]);
   useEffect(() => { setFiles([]); area.current?.focus(); }, [key]);
   useEffect(() => {
     const idea = (e: Event) => { setText((e as CustomEvent<string>).detail); area.current?.focus(); };
     let depth = 0; const has = (e: DragEvent) => e.dataTransfer?.types.includes('Files');
     const enter = (e: DragEvent) => { if (has(e)) { depth++; setDrag(true); } }; const leave = (e: DragEvent) => { if (has(e) && --depth <= 0) { depth = 0; setDrag(false); } };
-    const drop = (e: DragEvent) => { depth = 0; setDrag(false); add([...(e.dataTransfer?.files ?? [])].map(native.pathOf)); };
+    const drop = (e: DragEvent) => { depth = 0; setDrag(false); void attach([...(e.dataTransfer?.files ?? [])]); };
     window.addEventListener('idea', idea); window.addEventListener('dragenter', enter); window.addEventListener('dragleave', leave); window.addEventListener('drop', drop);
     return () => { window.removeEventListener('idea', idea); window.removeEventListener('dragenter', enter); window.removeEventListener('dragleave', leave); window.removeEventListener('drop', drop); };
   }, [key]);
 
   const send = async () => {
-    const t = text.trim(); if ((!t && !files.length) || busy || sending) return;
+    const t = text.trim(); if ((!t && !files.length) || busy || sending || uploading) return;
     setSending(true);
     try {
       const target = c ?? (await newChat()); if (!target) return;
@@ -46,7 +53,7 @@ export function Composer() {
   const better = weak ? advice?.models.filter((m) => m.installed && m.model.capabilities.includes('tools') && m.quality.agent >= 45 && m.verdict !== 'no').sort((x, y) => (y.scores.agent ?? 0) - (x.scores.agent ?? 0))[0] : undefined;
   const missing = runtime?.state === 'running' && !models.some((m) => m.name === model);
   const items: Record<string, ReactNode> = {
-    attach: <button key="attach" className="ghost" aria-label="Attach files" title="Attach files" onClick={async () => add(await native.pickFiles())}><Paperclip size={16} /></button>, mode: <ModeMenu key="mode" />, model: <ModelMenu key="model" />,
+    attach: <button key="attach" className="ghost" aria-label="Attach files" title="Attach files" onClick={async () => (web ? attach(await web.chooseFiles()) : add(await native.pickFiles()))}><Paperclip size={16} /></button>, mode: <ModeMenu key="mode" />, model: <ModelMenu key="model" />,
     thinking: thinks && <button key="thinking" className={`ghost ${settings?.thinking ? 'on' : ''}`} aria-pressed={!!settings?.thinking} aria-label="Think first" title={settings?.thinking ? 'The model thinks before it answers. Click for quicker answers.' : 'The model answers right away. Click for better results on hard tasks.'} onClick={() => void saveSettings({ thinking: !settings?.thinking })}><Brain size={15} /></button>,
     mic: (settings?.speechUrl || speech?.state === 'ready') && <Mic key="mic" add={(t) => { const now = useStore.getState().drafts[key] ?? ''; setText(now.trim() ? `${now.trimEnd()} ${t}` : t); area.current?.focus(); }} />,
     context: usage && <span key="context" className="ghost still num" title={`${usage.used.toLocaleString()} of ${usage.limit.toLocaleString()} tokens in use. Older messages are shortened automatically above ${usage.budget.toLocaleString()}.`}>
@@ -58,15 +65,16 @@ export function Composer() {
       {missing ? <div className="hint"><CircleAlert size={14} /><span className="grow">{model ? `${model} is not installed.` : 'No model is chosen yet.'}</span><button className="btn small" onClick={() => showModels()}>Choose a model</button></div>
         : weak && quiet !== model && !busy && <div className="hint"><CircleAlert size={14} /><span className="grow">{r!.model.label} {weak}</span>{better ? <button className="btn small" onClick={() => void chooseModel(better.model.name)}>Use {better.model.label}</button> : <button className="btn small" onClick={() => showModels()}>See better models</button>}<button className="ghost" aria-label="Hide this hint" onClick={() => setQuiet(model)}><X size={14} /></button></div>}
       <div className="composer">
+        {uploading && <div className="chips"><span className="chip" role="status"><Loader2 size={13} className="spin" />{uploading}</span></div>}
         {files.length > 0 && <div className="chips">{files.map((f) => <span key={f} className="chip" title={f}><FileIcon size={13} /><span className="clip">{baseName(f)}</span><button aria-label={`Remove ${baseName(f)}`} onClick={() => setFiles(files.filter((x) => x !== f))}><X size={13} /></button></span>)}</div>}
         <textarea ref={area} rows={1} value={text} aria-label="Message" placeholder={c?.status === 'paused' ? 'Paused' : busy ? 'The assistant is working' : 'Describe what you want done'} onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); } }}
-          onPaste={(e) => { const p = [...e.clipboardData.files].map(native.pathOf).filter(Boolean); if (p.length) { e.preventDefault(); add(p); } }} />
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !touch && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); } }}
+          onPaste={(e) => { const f = [...e.clipboardData.files]; if (f.length && (web || f.some((x) => native.pathOf(x)))) { e.preventDefault(); void attach(f); } }} />
         <div className="bar">
           {layout.order.filter((x) => !layout.hidden.includes(x) && x !== 'context').map((x) => items[x])}
           <span className="grow" />{!layout.hidden.includes('context') && items.context}
           {busy ? <button className="send stop" aria-label="Stop" title="Stop" onClick={() => void attempt(() => api.stop(c!.id))}><Square size={13} fill="currentColor" /></button>
-            : <button className="send" aria-label="Send" title="Send (Enter)" disabled={(!text.trim() && !files.length) || sending} onClick={() => void send()}><ArrowUp size={18} /></button>}
+            : <button className="send" aria-label="Send" title="Send (Enter)" disabled={(!text.trim() && !files.length) || sending || !!uploading} onClick={() => void send()}><ArrowUp size={18} /></button>}
         </div>
       </div>
     </div>

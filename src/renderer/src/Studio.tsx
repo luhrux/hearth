@@ -77,7 +77,7 @@ function LayoutTab() {
 const EXAMPLE = '.bubble { border-style: dashed; }\n.thread { letter-spacing: .01em; }';
 function Extras() {
   const t = useTheme(); const { a, cssNotes, cssPaused } = useLook(); const [css, setCss] = useState(t.css); useEffect(() => setCss(t.css), [t.id, t.css]); const w = t.wallpaper;
-  const add = async (kind: 'font' | 'image') => { const f = await native.pickAsset(kind); if (!f) return; const x = await attempt(() => api.addAsset(f, kind)); if (!x) return; await reloadAssets(); editTheme((y) => { if (kind === 'image') { y.wallpaper.asset = x.id; if (y.panelOpacity === 1) { y.panelOpacity = 0.8; y.blur = 18; } } else y.font = x.name; }); };
+  const add = async (kind: 'font' | 'image') => { const f = await attempt(() => native.pickAsset(kind)); if (!f) return; const x = await attempt(() => api.addAsset(f, kind)); if (!x) return; await reloadAssets(); editTheme((y) => { if (kind === 'image') { y.wallpaper.asset = x.id; if (y.panelOpacity === 1) { y.panelOpacity = 0.8; y.blur = 18; } } else y.font = x.name; }); };
   const remove = async (id: string) => { await attempt(() => api.removeAsset(id)); change((d) => { for (const x of d.themes) if (x.wallpaper.asset === id) x.wallpaper.asset = ''; }); await reloadAssets(); };
   const images = a.assets.filter((x) => x.kind === 'image'); const fonts = a.assets.filter((x) => x.kind === 'font'); const dirty = css !== t.css;
   return <>
