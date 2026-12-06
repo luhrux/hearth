@@ -1,6 +1,6 @@
 # Changelog
 
-## Next version
+## 0.7.0
 
 **Use Hearth from your phone.** The models keep running on your PC; the phone, a tablet or another computer only needs a browser.
 
